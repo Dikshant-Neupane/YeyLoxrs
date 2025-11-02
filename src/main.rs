@@ -83,6 +83,7 @@ fn main() {
                                 if (sc.is_none()) {
                                     println!("[line 1] Error: Unterminated string.");
                                     complete = false;
+                                    exit_code = 65;
                                     break;
                                 }
                                 s.push(sc.unwrap());
