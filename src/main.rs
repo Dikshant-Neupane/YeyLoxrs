@@ -29,6 +29,18 @@ fn main() {
                 let mut line = 1;
 
                 while let Some(c) = chars.next() {
+                    if c.is_alphabetic() || c == '_' {
+                        let mut iden = String::new();
+                        iden.push(c);
+                        while !chars.peek().is_none()
+                            && (chars.peek().unwrap().is_alphabetic()
+                                || chars.peek().unwrap() == &'_')
+                        {
+                            iden.push(chars.next().unwrap());
+                        }
+                        println!("STRING {} null", iden);
+                        continue;
+                    }
                     if c.is_numeric() {
                         let mut n = String::new();
                         let mut no_n_after_dot = false;
@@ -36,9 +48,9 @@ fn main() {
                         while !chars.peek().is_none()
                             && (chars.peek().unwrap().is_numeric() || chars.peek() == Some(&'.'))
                         {
-                            if(chars.peek() == Some(&'.')) {
+                            if (chars.peek() == Some(&'.')) {
                                 chars.next();
-                                if(chars.peek().is_none() || !chars.peek().unwrap().is_numeric()) {
+                                if (chars.peek().is_none() || !chars.peek().unwrap().is_numeric()) {
                                     no_n_after_dot = true;
                                     continue;
                                 }
