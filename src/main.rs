@@ -40,12 +40,20 @@ fn main() {
                         '+' => println!("PLUS + null"),
                         ';' => println!("SEMICOLON ; null"),
                         '*' => println!("STAR * null"),
-                        '=' => {
+                        '=' | '!' => {
                             if chars.peek() == Some(&'=') {
-                                println!("EQUAL_EQUAL == null");
+                                match c {
+                                    '=' => println!("EQUAL_EQUAL == null"),
+                                    '!' => println!("BANG_EQUAL != null"),
+                                    _ => {}
+                                }
                                 chars.next();
                             } else {
-                                println!("EQUAL = null");
+                                match c {
+                                    '=' => println!("EQUAL = null"),
+                                    '!' => println!("BANG ! null"),
+                                    _ => {}
+                                }
                             }
                         }
                         '\n' => {
