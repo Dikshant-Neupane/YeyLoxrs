@@ -40,11 +40,13 @@ fn main() {
                         '+' => println!("PLUS + null"),
                         ';' => println!("SEMICOLON ; null"),
                         '*' => println!("STAR * null"),
-                        '=' | '!' => {
+                        '!' | '<' | '>' | '='  => {
                             if chars.peek() == Some(&'=') {
                                 match c {
                                     '=' => println!("EQUAL_EQUAL == null"),
                                     '!' => println!("BANG_EQUAL != null"),
+                                    '<' => println!("LESS_EQUAL <= null"),
+                                    '>' => println!("GREATER_EQUAL >= null"),
                                     _ => {}
                                 }
                                 chars.next();
@@ -52,6 +54,8 @@ fn main() {
                                 match c {
                                     '=' => println!("EQUAL = null"),
                                     '!' => println!("BANG ! null"),
+                                    '<' => println!("LESS = null"),
+                                    '>' => println!("GREATER = null"),
                                     _ => {}
                                 }
                             }
