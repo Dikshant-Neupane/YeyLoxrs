@@ -33,7 +33,7 @@ fn main() {
                         let mut iden = String::new();
                         iden.push(c);
                         while !chars.peek().is_none()
-                            && (chars.peek().unwrap().is_alphabetic()
+                            && (chars.peek().unwrap().is_alphanumeric()
                                 || chars.peek().unwrap() == &'_')
                         {
                             iden.push(chars.next().unwrap());
