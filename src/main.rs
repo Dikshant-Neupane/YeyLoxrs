@@ -29,6 +29,18 @@ fn main() {
                 let mut line = 1;
 
                 while let Some(c) = chars.next() {
+                    if c.is_numeric() {
+                        let mut n = String::new();
+                        n.push(c);
+                        while !chars.peek().is_none()
+                            && (chars.peek().unwrap().is_numeric() || chars.peek() == Some(&'.'))
+                        {
+                            n.push(chars.next().unwrap());
+                        }
+                        let num: f64 = n.parse().unwrap();
+                        println!("NUMBER {} {:}", n, num);
+                        continue;
+                    }
                     match c {
                         '(' => println!("LEFT_PAREN ( null"),
                         ')' => println!("RIGHT_PAREN ) null"),
