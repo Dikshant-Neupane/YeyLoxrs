@@ -23,27 +23,42 @@ fn main() {
                 String::new()
             });
 
-            let mut line = 1;
             let mut exit_code = 0;
             if !file_contents.is_empty() {
-                file_contents.chars().for_each(|c: char| match c {
-                    '(' => println!("LEFT_PAREN ( null"),
-                    ')' => println!("RIGHT_PAREN ) null"),
-                    '{' => println!("LEFT_BRACE {{ null"),
-                    '}' => println!("RIGHT_BRACE }} null"),
-                    ',' => println!("COMMA , null"),
-                    '.' => println!("DOT . null"),
-                    '-' => println!("MINUS - null"),
-                    '+' => println!("PLUS + null"),
-                    ';' => println!("SEMICOLON ; null"),
-                    '*' => println!("STAR * null"),
-                    '\n' => {
-                        line += 1;
+                let chars = file_contents.chars();
+
+                let mut line = 1;
+                let mut last_char = '~';
+                chars.for_each(|c: char| {
+                    if (last_char == '=') {
+                        if (c == '=') {
+                            println!("EQUAL_EQUAL == null");
+                        } else {
+                            println!("EQUAL = null");
+                        }
                     }
-                    _ => {
-                        eprintln!("[line {}] Error: Unexpected character: {}", line, c);
-                        exit_code = 65; // lexical error
+                    match c {
+                        '(' => println!("LEFT_PAREN ( null"),
+                        ')' => println!("RIGHT_PAREN ) null"),
+                        '{' => println!("LEFT_BRACE {{ null"),
+                        '}' => println!("RIGHT_BRACE }} null"),
+                        ',' => println!("COMMA , null"),
+                        '.' => println!("DOT . null"),
+                        '-' => println!("MINUS - null"),
+                        '+' => println!("PLUS + null"),
+                        ';' => println!("SEMICOLON ; null"),
+                        '*' => println!("STAR * null"),
+                        '=' => {}
+                        '\n' => {
+                            line += 1;
+                        }
+                        _ => {
+                            eprintln!("[line {}] Error: Unexpected character: {}", line, c);
+                            exit_code = 65; // lexical error
+                        }
                     }
+
+                    last_char = c;
                 });
                 println!("EOF  null");
             } else {
