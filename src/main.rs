@@ -80,8 +80,8 @@ fn main() {
                             let mut complete = true;
                             while chars.peek() != Some(&'"') {
                                 let sc = chars.next();
-                                if (sc.is_none()) {
-                                    println!("[line 1] Error: Unterminated string.");
+                                if sc.is_none() {
+                                    eprintln!("[line 1] Error: Unterminated string.");
                                     complete = false;
                                     exit_code = 65;
                                     break;
