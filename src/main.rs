@@ -42,7 +42,7 @@ fn main() {
                         '*' => println!("STAR * null"),
                         '/' => {
                             if chars.peek() == Some(&'/') {
-                                while chars.peek() != Some(&'\n') {
+                                while chars.peek() != Some(&'\n') && !chars.peek().is_none() {
                                     chars.next();
                                 }
                             } else {
