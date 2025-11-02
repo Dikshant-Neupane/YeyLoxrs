@@ -25,23 +25,10 @@ fn main() {
 
             let mut exit_code = 0;
             if !file_contents.is_empty() {
-                let chars = file_contents.chars();
-
+                let mut chars = file_contents.chars().into_iter().peekable();
                 let mut line = 1;
-                let mut last_char = '~';
-                let mut skip_next = false;
-                chars.for_each(|c: char| {
-                    if last_char == '=' && !skip_next {
-                        if c != '=' {
-                            println!("EQUAL = null");
-                        } else {
-                            println!("EQUAL_EQUAL == null");
-                            skip_next = true;
-                        }
-                    } else {
-                        skip_next = false;
-                    }
 
+                while let Some(c) = chars.next() {
                     match c {
                         '(' => println!("LEFT_PAREN ( null"),
                         ')' => println!("RIGHT_PAREN ) null"),
@@ -53,7 +40,14 @@ fn main() {
                         '+' => println!("PLUS + null"),
                         ';' => println!("SEMICOLON ; null"),
                         '*' => println!("STAR * null"),
-                        '=' => {}
+                        '=' => {
+                            if chars.peek() == Some(&'=') {
+                                println!("EQUAL_EQUAL == null");
+                                chars.next();
+                            } else {
+                                println!("EQUAL = null");
+                            }
+                        }
                         '\n' => {
                             line += 1;
                         }
@@ -62,9 +56,8 @@ fn main() {
                             exit_code = 65; // lexical error
                         }
                     }
+                }
 
-                    last_char = c;
-                });
                 println!("EOF  null");
             } else {
                 println!("EOF  null"); // Placeholder, replace this line when implementing the scanner
