@@ -32,7 +32,7 @@ fn main() {
                 let mut skip_next = false;
                 chars.for_each(|c: char| {
                     if last_char == '=' && !skip_next {
-                        if (c != '=') {
+                        if c != '=' {
                             println!("EQUAL = null");
                         } else {
                             println!("EQUAL_EQUAL == null");
