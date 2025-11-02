@@ -42,6 +42,7 @@ fn main() {
                                     no_n_after_dot = true;
                                     continue;
                                 }
+                                n.push('.');
                             }
                             n.push(chars.next().unwrap());
                         }
