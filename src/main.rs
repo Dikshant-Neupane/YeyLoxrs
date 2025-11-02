@@ -69,8 +69,11 @@ fn main() {
                                 }
                             }
                         }
-                        '\n' => {
-                            line += 1;
+                        '\n' | '\t' | ' ' => {
+                            if c == '\n' {
+                                line += 1;
+                            }
+                            // ignore others
                         }
                         _ => {
                             eprintln!("[line {}] Error: Unexpected character: {}", line, c);
