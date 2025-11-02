@@ -1,6 +1,7 @@
 use std::env;
 use std::fs;
 use std::io::{self, Write};
+use std::process::exit;
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -22,6 +23,8 @@ fn main() {
                 String::new()
             });
 
+            let mut line = 1;
+            let mut exit_code = 0;
             if !file_contents.is_empty() {
                 file_contents.chars().for_each(|c: char| match c {
                     '(' => println!("LEFT_PAREN ( null"),
@@ -34,12 +37,19 @@ fn main() {
                     '+' => println!("PLUS + null"),
                     ';' => println!("SEMICOLON ; null"),
                     '*' => println!("STAR * null"),
-                    _ => {}
+                    '\n' => {
+                        line += 1;
+                    }
+                    _ => {
+                        eprintln!("[line {}] Error: Unexpected character {}", line, c);
+                        exit_code = 65; // lexical error
+                    }
                 });
                 println!("EOF  null");
             } else {
                 println!("EOF  null"); // Placeholder, replace this line when implementing the scanner
             }
+            exit(exit_code);
         }
         _ => {
             writeln!(io::stderr(), "Unknown command: {}", command).unwrap();
