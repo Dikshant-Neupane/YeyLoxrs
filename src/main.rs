@@ -41,7 +41,7 @@ fn main() {
                         line += 1;
                     }
                     _ => {
-                        eprintln!("[line {}] Error: Unexpected character {}", line, c);
+                        eprintln!("[line {}] Error: Unexpected character: {}", line, c);
                         exit_code = 65; // lexical error
                     }
                 });
