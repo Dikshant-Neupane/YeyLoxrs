@@ -27,8 +27,12 @@ fn main() {
             if !file_contents.is_empty() {
                 let mut chars = file_contents.chars().into_iter().peekable();
                 let mut line = 1;
+                let mut comment = false;
 
                 while let Some(c) = chars.next() {
+                    if c != '\n' && comment {
+                        continue;
+                    }
                     match c {
                         '(' => println!("LEFT_PAREN ( null"),
                         ')' => println!("RIGHT_PAREN ) null"),
@@ -40,7 +44,15 @@ fn main() {
                         '+' => println!("PLUS + null"),
                         ';' => println!("SEMICOLON ; null"),
                         '*' => println!("STAR * null"),
-                        '!' | '<' | '>' | '='  => {
+                        '/' => {
+                            if chars.peek() == Some(&'/') {
+                                comment = true;
+                                chars.next();
+                            } else {
+                                println!("SLASH / null");
+                            }
+                        }
+                        '!' | '<' | '>' | '=' => {
                             if chars.peek() == Some(&'=') {
                                 match c {
                                     '=' => println!("EQUAL_EQUAL == null"),
@@ -62,6 +74,7 @@ fn main() {
                         }
                         '\n' => {
                             line += 1;
+                            comment = false;
                         }
                         _ => {
                             eprintln!("[line {}] Error: Unexpected character: {}", line, c);
