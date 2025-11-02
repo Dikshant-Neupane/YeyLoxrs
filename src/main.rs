@@ -29,6 +29,7 @@ fn main() {
                 let mut line = 1;
 
                 while let Some(c) = chars.next() {
+                    // Identifiers and Reserved Words
                     if c.is_alphabetic() || c == '_' {
                         let mut iden = String::new();
                         iden.push(c);
@@ -38,9 +39,20 @@ fn main() {
                         {
                             iden.push(chars.next().unwrap());
                         }
-                        println!("IDENTIFIER {} null", iden);
+
+                        let keywords = vec![
+                            "and", "class", "else", "false", "for", "fun", "if", "nil", "or",
+                            "print", "return", "super", "this", "true", "var", "while",
+                        ];
+                        if keywords.contains(&iden.as_str()) {
+                            println!("{} {} null", &iden.to_uppercase(), &iden);
+                        } else {
+                            println!("IDENTIFIER {} null", iden);
+                        }
                         continue;
                     }
+
+                    // Numbers
                     if c.is_numeric() {
                         let mut n = String::new();
                         let mut no_n_after_dot = false;
@@ -65,6 +77,8 @@ fn main() {
                         }
                         continue;
                     }
+
+                    // Others
                     match c {
                         '(' => println!("LEFT_PAREN ( null"),
                         ')' => println!("RIGHT_PAREN ) null"),
@@ -76,6 +90,8 @@ fn main() {
                         '+' => println!("PLUS + null"),
                         ';' => println!("SEMICOLON ; null"),
                         '*' => println!("STAR * null"),
+
+                        // Division Op and Comments
                         '/' => {
                             if chars.peek() == Some(&'/') {
                                 while chars.peek() != Some(&'\n') && !chars.peek().is_none() {
@@ -85,6 +101,8 @@ fn main() {
                                 println!("SLASH / null");
                             }
                         }
+
+                        // Relational op and Assignment op
                         '!' | '<' | '>' | '=' => {
                             if chars.peek() == Some(&'=') {
                                 match c {
@@ -105,12 +123,16 @@ fn main() {
                                 }
                             }
                         }
+
+                        // Whitespaces
                         '\n' | '\t' | ' ' => {
                             if c == '\n' {
                                 line += 1;
                             }
                             // ignore others
                         }
+
+                        // Strings
                         '"' => {
                             let mut s = String::new();
                             let mut complete = true;
