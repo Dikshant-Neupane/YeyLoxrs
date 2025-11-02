@@ -38,7 +38,7 @@ fn main() {
                         {
                             iden.push(chars.next().unwrap());
                         }
-                        println!("STRING {} null", iden);
+                        println!("IDENTIFIER {} null", iden);
                         continue;
                     }
                     if c.is_numeric() {
