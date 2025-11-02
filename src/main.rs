@@ -38,7 +38,7 @@ fn main() {
                             n.push(chars.next().unwrap());
                         }
                         let num: f64 = n.parse().unwrap();
-                        println!("NUMBER {} {:}", n, num);
+                        println!("NUMBER {} {:?}", n, num);
                         continue;
                     }
                     match c {
