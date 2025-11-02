@@ -54,8 +54,8 @@ fn main() {
                                 match c {
                                     '=' => println!("EQUAL = null"),
                                     '!' => println!("BANG ! null"),
-                                    '<' => println!("LESS = null"),
-                                    '>' => println!("GREATER = null"),
+                                    '<' => println!("LESS < null"),
+                                    '>' => println!("GREATER > null"),
                                     _ => {}
                                 }
                             }
