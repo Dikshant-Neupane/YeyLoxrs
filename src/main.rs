@@ -29,14 +29,19 @@ fn main() {
 
                 let mut line = 1;
                 let mut last_char = '~';
+                let mut skip_next = false;
                 chars.for_each(|c: char| {
-                    if (last_char == '=') {
-                        if (c == '=') {
-                            println!("EQUAL_EQUAL == null");
-                        } else {
+                    if last_char == '=' && !skip_next {
+                        if (c != '=') {
                             println!("EQUAL = null");
+                        } else {
+                            println!("EQUAL_EQUAL == null");
+                            skip_next = true;
                         }
+                    } else {
+                        skip_next = false;
                     }
+
                     match c {
                         '(' => println!("LEFT_PAREN ( null"),
                         ')' => println!("RIGHT_PAREN ) null"),
