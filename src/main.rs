@@ -31,14 +31,25 @@ fn main() {
                 while let Some(c) = chars.next() {
                     if c.is_numeric() {
                         let mut n = String::new();
+                        let mut no_n_after_dot = false;
                         n.push(c);
                         while !chars.peek().is_none()
                             && (chars.peek().unwrap().is_numeric() || chars.peek() == Some(&'.'))
                         {
+                            if(chars.peek() == Some(&'.')) {
+                                chars.next();
+                                if(chars.peek().is_none() || !chars.peek().unwrap().is_numeric()) {
+                                    no_n_after_dot = true;
+                                    continue;
+                                }
+                            }
                             n.push(chars.next().unwrap());
                         }
                         let num: f64 = n.parse().unwrap();
                         println!("NUMBER {} {:?}", n, num);
+                        if no_n_after_dot {
+                            println!("DOT . null");
+                        }
                         continue;
                     }
                     match c {
