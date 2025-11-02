@@ -75,6 +75,23 @@ fn main() {
                             }
                             // ignore others
                         }
+                        '"' => {
+                            let mut s = String::new();
+                            let mut complete = true;
+                            while chars.peek() != Some(&'"') {
+                                let sc = chars.next();
+                                if (sc.is_none()) {
+                                    println!("[line 1] Error: Unterminated string.");
+                                    complete = false;
+                                    break;
+                                }
+                                s.push(sc.unwrap());
+                            }
+                            if complete {
+                                chars.next();
+                                println!("STRING \"{}\" {}", s, s);
+                            }
+                        }
                         _ => {
                             eprintln!("[line {}] Error: Unexpected character: {}", line, c);
                             exit_code = 65; // lexical error
