@@ -1,7 +1,8 @@
 mod parser;
 mod tokenizer;
 
-use crate::tokenizer::{tokenize, Token};
+use crate::parser::parse;
+use crate::tokenizer::tokenize;
 use std::env;
 use std::fs;
 use std::io::{self, Write};
@@ -23,7 +24,7 @@ fn main() {
 
     let command = &args[1];
     let filename = &args[2];
-    let exit_code;
+    let mut exit_code;
 
     let file_contents = fs::read_to_string(filename).unwrap_or_else(|_| {
         eprintln!("Failed to read file {}", filename);
@@ -38,7 +39,7 @@ fn main() {
             }
 
             let tokens;
-            (tokens, exit_code) = tokenize(file_contents);
+            (tokens, exit_code) = tokenize(file_contents, true);
 
             for token in tokens {
                 println!("{}", token);
@@ -48,18 +49,9 @@ fn main() {
 
         "parse" => {
             let tokens;
-            (tokens, exit_code) = tokenize(file_contents);
+            (tokens, exit_code) = tokenize(file_contents, false);
 
-            for token in tokens {
-                match token {
-                    Token::True => println!("true"),
-                    Token::False => println!("false"),
-                    Token::Nil => println!("nil"),
-                    _ => {
-                        // TODO: Not Implemented
-                    }
-                }
-            }
+            print!("{}", parse(tokens));
         }
 
         _ => {
