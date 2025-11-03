@@ -31,6 +31,7 @@ fn main() {
             });
 
             if file_contents.is_empty() {
+                println!("EOF  null");
                 exit(ExitCode::Success as i32);
             }
 
