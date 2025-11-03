@@ -7,6 +7,7 @@ pub enum LiteralValue {
     String(String),
     Bool(bool),
     Nil,
+    Nope,
 }
 
 impl PartialEq for LiteralValue {
@@ -212,6 +213,7 @@ impl fmt::Display for LiteralValue {
             }
             LiteralValue::String(s) => write!(f, "{}", s),
             LiteralValue::Nil => write!(f, "nil"),
+            LiteralValue::Nope => write!(f, ""),
         }
     }
 }

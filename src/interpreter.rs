@@ -20,7 +20,7 @@ impl Interpreter {
                             (LiteralValue::Number(-n), ExitCode::Success)
                         } else {
                             eprintln!("Operand must be a number.");
-                            (LiteralValue::Nil, ExitCode::RuntimeError)
+                            (LiteralValue::Nope, ExitCode::RuntimeError)
                         }
                     }
                     Token::Bang => {
