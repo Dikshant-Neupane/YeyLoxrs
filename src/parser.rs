@@ -50,9 +50,13 @@ impl Parser {
     // ────────────────────────────────────────────────
 
     fn parse_expr(&mut self) -> Option<Expr> {
-        self.parse_comparison()
+        self.parse_equality()
     }
 
+    fn parse_equality(&mut self) -> Option<Expr> {
+        self.fold_left(Self::parse_comparison, &[Token::EqualEqual, Token::BangEqual])
+    }
+    
     fn parse_comparison(&mut self) -> Option<Expr> {
         self.fold_left(
             Self::parse_term,
