@@ -40,6 +40,21 @@ impl Parser {
         self.tokens.get(self.current)
     }
 
+    // fn check(&self, token: &Token) -> bool {
+    //     matches!(self.peek(), Some(t) if matches!(t, token))
+    // }
+
+    fn match_any(&mut self, types: &[Token]) -> bool {
+        for t in types {
+            if matches!(self.peek(), Some(p) if std::mem::discriminant(p) == std::mem::discriminant(t))
+            {
+                self.advance();
+                return true;
+            }
+        }
+        false
+    }
+
     fn previous(&self) -> Option<&Token> {
         if self.current == 0 {
             None
@@ -66,8 +81,40 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Option<Expr> {
+        self.parse_term()
+    }
+
+    fn parse_term(&mut self) -> Option<Expr> {
+        let mut expr = self.parse_unary()?;
+
+        while self.match_any(&[Token::Star, Token::Slash]) {
+            let operator = self.previous()?.clone();
+            let right = self.parse_unary()?;
+            expr = Expr::Binary {
+                left: Box::new(expr),
+                operator,
+                right: Box::new(right),
+            };
+        }
+
+        Some(expr)
+    }
+
+    fn parse_unary(&mut self) -> Option<Expr> {
+        if self.match_any(&[Token::Bang, Token::Minus]) {
+            let operator = self.previous()?.clone();
+            let right = self.parse_unary()?;
+            return Some(Expr::Unary {
+                operator,
+                right: Box::new(right),
+            });
+        }
+
+        self.parse_primary()
+    }
+
+    fn parse_primary(&mut self) -> Option<Expr> {
         match self.peek()?.clone() {
-            // Primary
             Token::Boolean(b) => {
                 self.advance();
                 Some(Expr::Literal(LiteralValue::Bool(b)))
@@ -80,42 +127,22 @@ impl Parser {
                 self.advance();
                 Some(Expr::Literal(LiteralValue::String(String::from(s))))
             }
-
-            // Grouping
             Token::LeftParen => {
                 self.advance();
-                let expr = self.parse_expr()?; // recursively parse whatever comes next
-                match self.peek()?.clone() {
-                    Token::RightParen => {
-                        self.advance();
-                        Some(Expr::Grouping(Box::new(expr)))
-                    }
-
-                    _ => {
-                        todo!("ERROR: Expected ')' to close parenthesis");
-                    }
+                let expr = self.parse_expr()?;
+                if matches!(self.peek(), Some(Token::RightParen)) {
+                    self.advance();
+                    Some(Expr::Grouping(Box::new(expr)))
+                } else {
+                    eprintln!("Expected ')'");
+                    None
                 }
             }
-
-            // Unary
-            Token::Minus | Token::Bang => {
-                let operator = self.advance().unwrap();
-                let right = self.parse_expr()?; // recursively parse whatever comes next
-                Some(Expr::Unary {
-                    operator,
-                    right: Box::new(right),
-                })
-            }
-
             Token::Nil => {
                 self.advance();
                 Some(Expr::Literal(LiteralValue::Nil))
             }
-            Token::EOF => None,
-
-            _ => {
-                todo!("Unimplemented token {:?}", self.peek()?.clone())
-            }
+            _ => None,
         }
     }
 }
@@ -137,7 +164,11 @@ impl fmt::Display for Expr {
             Expr::Literal(val) => write!(f, "{}", val),
             Expr::Grouping(expr) => write!(f, "(group {})", expr),
             Expr::Unary { operator, right } => write!(f, "({} {})", operator.to_string(), right),
-            _ => todo!("Unimplemented: {:?}", self),
+            Expr::Binary {
+                left,
+                operator,
+                right,
+            } => write!(f, "({} {} {})", operator.to_string(), left, right),
         }
     }
 }
