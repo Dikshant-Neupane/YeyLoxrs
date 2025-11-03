@@ -1,12 +1,11 @@
+mod interpreter;
 mod parser;
 mod tokenizer;
 
+use crate::interpreter::Interpreter;
 use crate::parser::Parser;
 use crate::tokenizer::{tokenize, Token};
-use std::{
-    env, fs,
-    process::exit,
-};
+use std::{env, fs, process::exit};
 
 /// Exit codes following Lox-style conventions.
 enum ExitCode {
@@ -44,6 +43,7 @@ fn main() {
     let exit_code = match command {
         "tokenize" => run_tokenize(&file_contents),
         "parse" => run_parse(&file_contents),
+        "evaluate" => run_evaluate(&file_contents),
         other => {
             eprintln!("Unknown command: {}", other);
             ExitCode::UnknownCommand
@@ -78,6 +78,29 @@ fn run_parse(file_contents: &str) -> ExitCode {
         Some(expr) => {
             print!("{}", expr);
             ExitCode::Success
+        }
+        None => {
+            eprintln!("Parse error: no valid expression.");
+            ExitCode::SyntaxError
+        }
+    }
+}
+
+/// Handles the `evaluate` command.
+fn run_evaluate(file_contents: &str) -> ExitCode {
+    let (tokens, code) = tokenize(file_contents.to_string(), false);
+    if matches!(code, ExitCode::SyntaxError) {
+        return code;
+    }
+
+    let mut parser = Parser::new(tokens);
+    match parser.parse() {
+        Some(expr) => {
+            let interpreter = Interpreter::new();
+            let (value, exit_code) = interpreter.evaluate(&expr);
+
+            println!("{}", value);
+            exit_code
         }
         None => {
             eprintln!("Parse error: no valid expression.");
