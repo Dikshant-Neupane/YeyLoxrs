@@ -288,7 +288,7 @@ impl fmt::Display for Token {
             Token::Var => write!(f, "VAR var null"),
             Token::If => write!(f, "IF if null"),
             Token::Else => write!(f, "ELSE else null"),
-            Token::While => write!(f, "WHITE while null"),
+            Token::While => write!(f, "WHILE while null"),
             Token::For => write!(f, "FOR for null"),
             Token::Fun => write!(f, "FUN fun null"),
             Token::Return => write!(f, "RETURN return null"),
