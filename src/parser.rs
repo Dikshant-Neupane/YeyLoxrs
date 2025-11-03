@@ -1,12 +1,128 @@
 use crate::tokenizer::Token;
+use std::fmt;
 
-pub fn parse(tokens: Vec<Token>) -> String {
-    let mut result = String::new();
+#[derive(Debug, Clone)]
+pub enum LiteralValue {
+    Number(f64),
+    String(String),
+    Bool(bool),
+    Nil,
+}
 
-    for token in tokens {
-        result += &token.to_string();
-        result += "\n";
+#[derive(Clone, Debug)]
+pub enum Expr {
+    Literal(LiteralValue),
+    Grouping(Box<Expr>),
+    Binary {
+        left: Box<Expr>,
+        operator: Token,
+        right: Box<Expr>,
+    },
+    Unary {
+        operator: Token,
+        right: Box<Expr>,
+    },
+}
+
+impl Expr {}
+
+pub struct Parser {
+    tokens: Vec<Token>,
+    current: usize,
+}
+
+impl Parser {
+    pub fn new(tokens: Vec<Token>) -> Parser {
+        Parser { tokens, current: 0 }
     }
 
-    result
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.current)
+    }
+
+    fn previous(&self) -> &Token {
+        &self.tokens[self.current - 1]
+    }
+
+    fn advance(&mut self) -> Option<Token> {
+        if self.current < self.tokens.len() {
+            self.current += 1;
+            Some(self.tokens[self.current - 1].clone())
+        } else {
+            None
+        }
+    }
+
+    fn is_at_end(&self) -> bool {
+        matches!(self.peek(), Some(Token::EOF))
+    }
+
+    pub fn parse(&mut self) -> Option<Expr> {
+        self.parse_literal()
+    }
+
+    fn parse_literal(&mut self) -> Option<Expr> {
+        match self.peek()?.clone() {
+            // Primary
+            Token::Boolean(b) => {
+                self.advance();
+                Some(Expr::Literal(LiteralValue::Bool(b)))
+            }
+            Token::Number(n) => {
+                self.advance();
+                Some(Expr::Literal(LiteralValue::Number(n)))
+            }
+            Token::String(s) => {
+                self.advance();
+                Some(Expr::Literal(LiteralValue::String(String::from(s))))
+            }
+
+            // Grouping
+            Token::LeftParen => {
+                self.advance();
+                let expr = self.parse_literal()?;
+                match self.peek() {
+                    Some(Token::RightParen) => {
+                        self.advance();
+                        Some(Expr::Grouping(Box::new(expr)))
+                    }
+
+                    _ => {
+                        todo!("ERROR: Expected ')' to close parenthesis");
+                    }
+                }
+            }
+
+            Token::Nil => {
+                self.advance();
+                Some(Expr::Literal(LiteralValue::Nil))
+            }
+            Token::EOF => None,
+
+            _ => {
+                todo!("Unimplemented token {:?}", self.peek()?.clone())
+            }
+        }
+    }
+}
+
+impl fmt::Display for LiteralValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            LiteralValue::Bool(b) => write!(f, "{}", b),
+            LiteralValue::Number(n) => write!(f, "{:?}", n),
+            LiteralValue::String(s) => write!(f, "{}", s),
+            LiteralValue::Nil => write!(f, "nil"),
+        }
+    }
+}
+
+impl fmt::Display for Expr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Expr::Literal(val) => write!(f, "{}", val),
+            Expr::Grouping(expr) => write!(f, "(group {})", expr),
+            _ => todo!("Unimplemented: {:?}", self),
+        }
+    }
 }

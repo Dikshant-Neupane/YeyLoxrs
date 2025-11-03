@@ -1,8 +1,8 @@
 mod parser;
 mod tokenizer;
 
-use crate::parser::parse;
-use crate::tokenizer::tokenize;
+use crate::parser::Parser;
+use crate::tokenizer::{tokenize, Token};
 use std::env;
 use std::fs;
 use std::io::{self, Write};
@@ -24,6 +24,11 @@ fn main() {
 
     let command = &args[1];
     let filename = &args[2];
+    let debug = if args.len() > 3 && args[3] == "--debug" {
+        true
+    } else {
+        false
+    };
     let mut exit_code;
 
     let file_contents = fs::read_to_string(filename).unwrap_or_else(|_| {
@@ -34,24 +39,29 @@ fn main() {
     match command.as_str() {
         "tokenize" => {
             if file_contents.is_empty() {
-                println!("EOF  null");
+                println!("{}", Token::EOF);
                 exit(ExitCode::Success as i32);
             }
 
             let tokens;
-            (tokens, exit_code) = tokenize(file_contents, true);
+            (tokens, exit_code) = tokenize(file_contents, debug);
 
-            for token in tokens {
-                println!("{}", token);
+            if debug {
+                for token in tokens {
+                    println!("{}", token);
+                }
+            } else {
+                println!("Tokens: {:?}", tokens);
             }
-            println!("EOF  null");
         }
 
         "parse" => {
             let tokens;
             (tokens, exit_code) = tokenize(file_contents, false);
 
-            print!("{}", parse(tokens));
+            let mut parser = Parser::new(tokens);
+
+            print!("{}", parser.parse().unwrap());
         }
 
         _ => {

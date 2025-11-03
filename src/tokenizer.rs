@@ -1,11 +1,11 @@
 use crate::ExitCode;
 
+#[derive(Clone, Debug)]
 pub enum Token {
     Identifier(String),
 
     // Datatypes
-    True,
-    False,
+    Boolean(bool),
     Number(f64),
     TestNumber(String, f64),
     String(String),
@@ -60,13 +60,16 @@ pub enum Token {
     Class,
     This,
     Super,
+
+    // End of File
+    EOF,
 }
 
 impl Token {
     pub fn from_keyword(s: &str) -> Option<Self> {
         match s {
-            "true" => Some(Token::True),
-            "false" => Some(Token::False),
+            "true" => Some(Token::Boolean(true)),
+            "false" => Some(Token::Boolean(false)),
             "nil" => Some(Token::Nil),
 
             "print" => Some(Token::Print),
@@ -90,11 +93,10 @@ impl Token {
         }
     }
 
-    pub fn to_string(&self) -> String {
+    pub fn to_literal_string(&self) -> String {
         match self {
             // Boolean & Nil
-            Token::True => "true".to_string(),
-            Token::False => "false".to_string(),
+            Token::Boolean(b) => b.to_string(),
             Token::Nil => "nil".to_string(),
 
             // Number literals
@@ -102,19 +104,75 @@ impl Token {
                 panic!("Test Number used outside tokenize: Use Token::Number.")
             }
             Token::Number(n) => format!("{:?}", n),
-            
+
             // String literals
             Token::String(s) => s.to_string(),
 
+            Token::EOF => "".to_string(),
             _ => {
                 // TODO:
-                panic!("Not Implemented");
+                panic!("Not Implemented: {}", self);
             }
         }
     }
+
+    // pub fn to_string(&self) -> String {
+    //     match self {
+    //         Token::Identifier(s) => format!("Identifier({})", s),
+    //         Token::String(s) => format!("String({})", s),
+    //         Token::Number(n) => format!("Number({})", n),
+    //         Token::TestNumber(s, n) => {
+    //             panic!("Test Number used outside tokenize: Use Token::Number.")
+    //         }
+    //         Token::Boolean(b) => format!("Boolean({})", b.to_string()),
+    //         Token::Nil => "Nil".to_string(),
+    //
+    //         // arithmetic
+    //         Token::Plus => "Plus".to_string(),
+    //         Token::Minus => "Minus".to_string(),
+    //         Token::Star => "Star".to_string(),
+    //         Token::Slash => "Slash".to_string(),
+    //
+    //         // relational
+    //         Token::EqualEqual => "EqualEqual".to_string(),
+    //         Token::BangEqual => "BangEqual".to_string(),
+    //         Token::Less => "Less".to_string(),
+    //         Token::LessEqual => "LessEqual".to_string(),
+    //         Token::Greater => "Greater".to_string(),
+    //         Token::GreaterEqual => "GreaterEqual".to_string(),
+    //         Token::Equal => "Equal".to_string(),
+    //         Token::Bang => "Bang".to_string(),
+    //
+    //         // punctuation
+    //         Token::LeftParen => "LeftParen".to_string(),
+    //         Token::RightParen => "RightParen".to_string(),
+    //         Token::LeftBrace => "LeftBrace".to_string(),
+    //         Token::RightBrace => "RightBrace".to_string(),
+    //         Token::Semicolon => "Semicolon".to_string(),
+    //         Token::Comma => "Comma".to_string(),
+    //         Token::Dot => "Dot".to_string(),
+    //
+    //         // keywords
+    //         Token::Print => "Print".to_string(),
+    //         Token::Var => "Var".to_string(),
+    //         Token::If => "If".to_string(),
+    //         Token::Else => "Else".to_string(),
+    //         Token::While => "While".to_string(),
+    //         Token::For => "For".to_string(),
+    //         Token::Fun => "Fun".to_string(),
+    //         Token::Return => "Return".to_string(),
+    //         Token::Class => "Class".to_string(),
+    //         Token::This => "This".to_string(),
+    //         Token::Super => "Super".to_string(),
+    //         Token::And => "And".to_string(),
+    //         Token::Or => "Or".to_string(),
+    //
+    //         Token::EOF => "EOF".to_string(),
+    //     }
+    // }
 }
 
-/// s is non-empty
+/// file_content is non-empty
 pub fn tokenize(file_content: String, test: bool) -> (Vec<Token>, ExitCode) {
     let mut tokens: Vec<Token> = Vec::new();
     let mut line = 1;
@@ -275,6 +333,7 @@ pub fn tokenize(file_content: String, test: bool) -> (Vec<Token>, ExitCode) {
         }
     }
 
+    tokens.push(Token::EOF);
     (tokens, exit_code)
 }
 
@@ -289,8 +348,9 @@ impl fmt::Display for Token {
             Token::String(s) => write!(f, "STRING \"{}\" {}", s, s),
             Token::Number(n) => write!(f, "NUMBER {} {:?}", n, n),
             Token::TestNumber(s, n) => write!(f, "NUMBER {} {:?}", s, n),
-            Token::True => write!(f, "TRUE true null"),
-            Token::False => write!(f, "FALSE false null"),
+            Token::Boolean(b) => {
+                write!(f, "{} {} null", b.to_string().to_uppercase(), b.to_string())
+            }
             Token::Nil => write!(f, "NIL nil null"),
 
             // arithmetic
@@ -332,6 +392,8 @@ impl fmt::Display for Token {
             Token::Super => write!(f, "SUPER super null"),
             Token::And => write!(f, "AND and null"),
             Token::Or => write!(f, "OR or null"),
+
+            Token::EOF => write!(f, "EOF  null"),
         }
     }
 }
