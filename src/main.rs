@@ -24,11 +24,6 @@ fn main() {
 
     let command = &args[1];
     let filename = &args[2];
-    let debug = if args.len() > 3 && args[3] == "--debug" {
-        true
-    } else {
-        false
-    };
     let mut exit_code;
 
     let file_contents = fs::read_to_string(filename).unwrap_or_else(|_| {
@@ -44,14 +39,10 @@ fn main() {
             }
 
             let tokens;
-            (tokens, exit_code) = tokenize(file_contents, debug);
+            (tokens, exit_code) = tokenize(file_contents, true);
 
-            if debug {
-                for token in tokens {
-                    println!("{}", token);
-                }
-            } else {
-                println!("Tokens: {:?}", tokens);
+            for token in tokens {
+                println!("{}", token);
             }
         }
 
