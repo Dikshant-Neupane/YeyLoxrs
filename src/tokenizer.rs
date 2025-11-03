@@ -102,6 +102,9 @@ impl Token {
                 panic!("Test Number used outside tokenize: Use Token::Number.")
             }
             Token::Number(n) => format!("{:?}", n),
+            
+            // String literals
+            Token::String(s) => s.to_string(),
 
             _ => {
                 // TODO:
