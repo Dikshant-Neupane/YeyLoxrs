@@ -118,7 +118,7 @@ pub fn tokenize(file_content: String) -> (Vec<Token>, ExitCode) {
             }
 
             // Numbers
-            '0'..'9' => {
+            '0'..='9' => {
                 let mut num = String::new();
                 let mut dot = false;
                 num.push(c);
