@@ -24,96 +24,40 @@ pub enum Expr {
     },
 }
 
-impl Expr {}
-
+// Parser
 pub struct Parser {
     tokens: Vec<Token>,
     current: usize,
 }
 
 impl Parser {
-    pub fn new(tokens: Vec<Token>) -> Parser {
-        Parser { tokens, current: 0 }
-    }
-
-    fn peek(&self) -> Option<&Token> {
-        self.tokens.get(self.current)
-    }
-
-    // fn check(&self, token: &Token) -> bool {
-    //     matches!(self.peek(), Some(t) if matches!(t, token))
-    // }
-
-    fn match_any(&mut self, types: &[Token]) -> bool {
-        for t in types {
-            if matches!(self.peek(), Some(p) if std::mem::discriminant(p) == std::mem::discriminant(t))
-            {
-                self.advance();
-                return true;
-            }
-        }
-        false
-    }
-
-    fn previous(&self) -> Option<&Token> {
-        if self.current == 0 {
-            None
-        } else {
-            Some(&self.tokens[self.current - 1])
-        }
-    }
-
-    fn advance(&mut self) -> Option<Token> {
-        if self.current < self.tokens.len() {
-            self.current += 1;
-            Some(self.tokens[self.current - 1].clone())
-        } else {
-            None
-        }
-    }
-
-    fn is_at_end(&self) -> bool {
-        matches!(self.peek(), Some(Token::EOF))
+    pub fn new(tokens: Vec<Token>) -> Self {
+        Self { tokens, current: 0 }
     }
 
     pub fn parse(&mut self) -> Option<Expr> {
         self.parse_expr()
     }
 
+    // ────────────────────────────────────────────────
+    // Parsing hierarchy (precedence)
+    // expression → factor
+    // factor     → term ( ( "+" | "-" ) term )*
+    // term       → unary ( ( "*" | "/" ) unary )*
+    // unary      → ( "!" | "-" ) unary | primary
+    // primary    → literals | "(" expression ")"
+    // ────────────────────────────────────────────────
+
     fn parse_expr(&mut self) -> Option<Expr> {
         self.parse_factor()
     }
 
     fn parse_factor(&mut self) -> Option<Expr> {
-        let mut expr = self.parse_term()?;
-
-        while self.match_any(&[Token::Plus, Token::Minus]) {
-            let operator = self.previous()?.clone();
-            let right = self.parse_term()?;
-            expr = Expr::Binary {
-                left: Box::new(expr),
-                operator,
-                right: Box::new(right),
-            };
-        }
-
-        Some(expr)
+        self.fold_left(Self::parse_term, &[Token::Plus, Token::Minus])
     }
 
     fn parse_term(&mut self) -> Option<Expr> {
-        let mut expr = self.parse_unary()?;
-
-        while self.match_any(&[Token::Star, Token::Slash]) {
-            let operator = self.previous()?.clone();
-            let right = self.parse_unary()?;
-            expr = Expr::Binary {
-                left: Box::new(expr),
-                operator,
-                right: Box::new(right),
-            };
-        }
-
-        Some(expr)
+        self.fold_left(Self::parse_unary, &[Token::Star, Token::Slash])
     }
 
     fn parse_unary(&mut self) -> Option<Expr> {
@@ -125,41 +69,86 @@ impl Parser {
                 right: Box::new(right),
             });
         }
-
         self.parse_primary()
     }
 
     fn parse_primary(&mut self) -> Option<Expr> {
-        match self.peek()?.clone() {
-            Token::Boolean(b) => {
-                self.advance();
-                Some(Expr::Literal(LiteralValue::Bool(b)))
-            }
-            Token::Number(n) => {
-                self.advance();
-                Some(Expr::Literal(LiteralValue::Number(n)))
-            }
-            Token::String(s) => {
-                self.advance();
-                Some(Expr::Literal(LiteralValue::String(String::from(s))))
-            }
+        match self.advance()? {
+            Token::Boolean(b) => Some(Expr::Literal(LiteralValue::Bool(b))),
+            Token::Number(n) => Some(Expr::Literal(LiteralValue::Number(n))),
+            Token::String(s) => Some(Expr::Literal(LiteralValue::String(s))),
+            Token::Nil => Some(Expr::Literal(LiteralValue::Nil)),
+
             Token::LeftParen => {
-                self.advance();
                 let expr = self.parse_expr()?;
-                if matches!(self.peek(), Some(Token::RightParen)) {
-                    self.advance();
+                if self.match_any(&[Token::RightParen]) {
                     Some(Expr::Grouping(Box::new(expr)))
                 } else {
-                    eprintln!("Expected ')'");
+                    eprintln!("Error: expected ')' after expression");
                     None
                 }
             }
-            Token::Nil => {
-                self.advance();
-                Some(Expr::Literal(LiteralValue::Nil))
-            }
+
             _ => None,
         }
+    }
+
+    // ────────────────────────────────────────────────
+    // Helpers
+    // ────────────────────────────────────────────────
+
+    /// Fold left-associative binary operators of the same precedence
+    fn fold_left<F>(&mut self, subparser: F, ops: &[Token]) -> Option<Expr>
+    where
+        F: Fn(&mut Parser) -> Option<Expr>,
+    {
+        let mut expr = subparser(self)?;
+
+        while self.match_any(ops) {
+            let operator = self.previous()?.clone();
+            let right = subparser(self)?;
+            expr = Expr::Binary {
+                left: Box::new(expr),
+                operator,
+                right: Box::new(right),
+            };
+        }
+
+        Some(expr)
+    }
+
+    fn match_any(&mut self, types: &[Token]) -> bool {
+        if let Some(p) = self.peek() {
+            for t in types {
+                if std::mem::discriminant(p) == std::mem::discriminant(t) {
+                    self.advance();
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn advance(&mut self) -> Option<Token> {
+        if !self.is_at_end() {
+            let tok = self.tokens[self.current].clone();
+            self.current += 1;
+            Some(tok)
+        } else {
+            None
+        }
+    }
+
+    fn previous(&self) -> Option<&Token> {
+        (self.current > 0).then(|| &self.tokens[self.current - 1])
+    }
+
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.get(self.current)
+    }
+
+    fn is_at_end(&self) -> bool {
+        matches!(self.peek(), Some(Token::EOF))
     }
 }
 
