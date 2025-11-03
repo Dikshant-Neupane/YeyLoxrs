@@ -98,15 +98,15 @@ impl Parser {
     // ────────────────────────────────────────────────
 
     /// Fold left-associative binary operators of the same precedence
-    fn fold_left<F>(&mut self, subparser: F, ops: &[Token]) -> Option<Expr>
+    fn fold_left<F>(&mut self, sub_parser: F, ops: &[Token]) -> Option<Expr>
     where
         F: Fn(&mut Parser) -> Option<Expr>,
     {
-        let mut expr = subparser(self)?;
+        let mut expr = sub_parser(self)?;
 
         while self.match_any(ops) {
             let operator = self.previous()?.clone();
-            let right = subparser(self)?;
+            let right = sub_parser(self)?;
             expr = Expr::Binary {
                 left: Box::new(expr),
                 operator,
