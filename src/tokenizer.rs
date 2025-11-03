@@ -220,6 +220,7 @@ pub fn tokenize(file_content: String) -> (Vec<Token>, ExitCode) {
                     // Line comment
                     chars.next();
                     chars.by_ref().take_while(|&ch| ch != '\n').for_each(drop);
+                    line += 1;
                 }
                 Some(&'*') => {
                     // Block comment
@@ -228,6 +229,9 @@ pub fn tokenize(file_content: String) -> (Vec<Token>, ExitCode) {
                     while let Some(ch) = chars.next() {
                         if prev == '*' && ch == '/' {
                             break;
+                        }
+                        if ch == '\n' {
+                            line += 1;
                         }
                         prev = ch;
                     }
