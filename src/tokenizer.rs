@@ -93,25 +93,90 @@ impl Token {
         }
     }
 
-    pub fn to_literal_string(&self) -> String {
+    // pub fn to_literal_string(&self) -> String {
+    //     match self {
+    //         // Boolean & Nil
+    //         Token::Boolean(b) => b.to_string(),
+    //         Token::Nil => "nil".to_string(),
+    // 
+    //         // Number literals
+    //         Token::TestNumber(_s, _n) => {
+    //             panic!("Test Number used outside tokenize: Use Token::Number.")
+    //         }
+    //         Token::Number(n) => format!("{:?}", n),
+    // 
+    //         // String literals
+    //         Token::String(s) => s.to_string(),
+    // 
+    //         Token::EOF => "".to_string(),
+    //         _ => {
+    //             // TODO:
+    //             panic!("Not Implemented: {}", self);
+    //         }
+    //     }
+    // }
+
+    pub fn to_string(&self) -> String {
         match self {
-            // Boolean & Nil
+            // Literals
             Token::Boolean(b) => b.to_string(),
+            Token::Number(n) => n.to_string(),
+            Token::String(s) => s.clone(),
             Token::Nil => "nil".to_string(),
 
-            // Number literals
-            Token::TestNumber(_s, _n) => {
+            // Unary operators
+            Token::Minus => "-".to_string(),
+            Token::Bang => "!".to_string(),
+
+            // Parentheses
+            Token::LeftParen => "(".to_string(),
+            Token::RightParen => ")".to_string(),
+
+            // Arithmetic
+            Token::Plus => "+".to_string(),
+            Token::Star => "*".to_string(),
+            Token::Slash => "/".to_string(),
+
+            // Comparison
+            Token::EqualEqual => "==".to_string(),
+            Token::BangEqual => "!=".to_string(),
+            Token::Less => "<".to_string(),
+            Token::LessEqual => "<=".to_string(),
+            Token::Greater => ">".to_string(),
+            Token::GreaterEqual => ">=".to_string(),
+
+            // Keywords
+            Token::And => "and".to_string(),
+            Token::Or => "or".to_string(),
+            Token::If => "if".to_string(),
+            Token::Else => "else".to_string(),
+            Token::For => "for".to_string(),
+            Token::While => "while".to_string(),
+            Token::Fun => "fun".to_string(),
+            Token::Return => "return".to_string(),
+            Token::Var => "var".to_string(),
+            Token::Class => "class".to_string(),
+            Token::This => "this".to_string(),
+            Token::Super => "super".to_string(),
+            Token::Print => "print".to_string(),
+
+            // Misc / structure
+            Token::Comma => ",".to_string(),
+            Token::Semicolon => ";".to_string(),
+            Token::LeftBrace => "{".to_string(),
+            Token::RightBrace => "}".to_string(),
+
+            // End of file
+            Token::EOF => "EOF".to_string(),
+
+            // Identifier variant (dynamic)
+            Token::Identifier(name) => name.clone(),
+
+            // Others
+            Token::Equal => "=".to_string(),
+            Token::Dot => ".".to_string(),
+            &Token::TestNumber(_, _) => {
                 panic!("Test Number used outside tokenize: Use Token::Number.")
-            }
-            Token::Number(n) => format!("{:?}", n),
-
-            // String literals
-            Token::String(s) => s.to_string(),
-
-            Token::EOF => "".to_string(),
-            _ => {
-                // TODO:
-                panic!("Not Implemented: {}", self);
             }
         }
     }

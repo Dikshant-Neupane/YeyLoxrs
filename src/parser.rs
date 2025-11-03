@@ -40,8 +40,12 @@ impl Parser {
         self.tokens.get(self.current)
     }
 
-    fn previous(&self) -> &Token {
-        &self.tokens[self.current - 1]
+    fn previous(&self) -> Option<&Token> {
+        if self.current == 0 {
+            None
+        } else {
+            Some(&self.tokens[self.current - 1])
+        }
     }
 
     fn advance(&mut self) -> Option<Token> {
@@ -58,10 +62,10 @@ impl Parser {
     }
 
     pub fn parse(&mut self) -> Option<Expr> {
-        self.parse_literal()
+        self.parse_expr()
     }
 
-    fn parse_literal(&mut self) -> Option<Expr> {
+    fn parse_expr(&mut self) -> Option<Expr> {
         match self.peek()?.clone() {
             // Primary
             Token::Boolean(b) => {
@@ -80,9 +84,9 @@ impl Parser {
             // Grouping
             Token::LeftParen => {
                 self.advance();
-                let expr = self.parse_literal()?;
-                match self.peek() {
-                    Some(Token::RightParen) => {
+                let expr = self.parse_expr()?; // recursively parse whatever comes next
+                match self.peek()?.clone() {
+                    Token::RightParen => {
                         self.advance();
                         Some(Expr::Grouping(Box::new(expr)))
                     }
@@ -91,6 +95,16 @@ impl Parser {
                         todo!("ERROR: Expected ')' to close parenthesis");
                     }
                 }
+            }
+
+            // Unary
+            Token::Minus | Token::Bang => {
+                let operator = self.advance().unwrap();
+                let right = self.parse_expr()?; // recursively parse whatever comes next
+                Some(Expr::Unary {
+                    operator,
+                    right: Box::new(right),
+                })
             }
 
             Token::Nil => {
@@ -122,6 +136,7 @@ impl fmt::Display for Expr {
         match self {
             Expr::Literal(val) => write!(f, "{}", val),
             Expr::Grouping(expr) => write!(f, "(group {})", expr),
+            Expr::Unary { operator, right } => write!(f, "({} {})", operator.to_string(), right),
             _ => todo!("Unimplemented: {:?}", self),
         }
     }
