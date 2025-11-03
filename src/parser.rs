@@ -9,6 +9,33 @@ pub enum LiteralValue {
     Nil,
 }
 
+impl PartialEq for LiteralValue {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            // Numbers — same as Lox: NaN != NaN
+            (LiteralValue::Number(a), LiteralValue::Number(b)) => {
+                if a.is_nan() || b.is_nan() {
+                    false
+                } else {
+                    a == b
+                }
+            }
+
+            // Strings compare by content
+            (LiteralValue::String(a), LiteralValue::String(b)) => a == b,
+
+            // Booleans compare directly
+            (LiteralValue::Bool(a), LiteralValue::Bool(b)) => a == b,
+
+            // Nil == Nil only
+            (LiteralValue::Nil, LiteralValue::Nil) => true,
+
+            // All other type pairs are false
+            _ => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Expr {
     Literal(LiteralValue),
