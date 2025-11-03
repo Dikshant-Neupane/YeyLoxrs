@@ -280,7 +280,7 @@ impl fmt::Display for Token {
             Token::RightParen => write!(f, "RIGHT_PAREN ) null"),
             Token::LeftBrace => write!(f, "LEFT_BRACE {{ null"),
             Token::RightBrace => write!(f, "RIGHT_BRACE }} null"),
-            Token::Semicolon => write!(f, "SEMI_COLON ; null"),
+            Token::Semicolon => write!(f, "SEMICOLON ; null"),
             Token::Comma => write!(f, "COMMA , null"),
             Token::Dot => write!(f, "DOT . null"),
 
