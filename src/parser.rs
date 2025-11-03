@@ -81,7 +81,23 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Option<Expr> {
-        self.parse_term()
+        self.parse_factor()
+    }
+
+    fn parse_factor(&mut self) -> Option<Expr> {
+        let mut expr = self.parse_term()?;
+
+        while self.match_any(&[Token::Plus, Token::Minus]) {
+            let operator = self.previous()?.clone();
+            let right = self.parse_term()?;
+            expr = Expr::Binary {
+                left: Box::new(expr),
+                operator,
+                right: Box::new(right),
+            };
+        }
+
+        Some(expr)
     }
 
     fn parse_term(&mut self) -> Option<Expr> {
