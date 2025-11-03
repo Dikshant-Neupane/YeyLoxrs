@@ -6,7 +6,7 @@ pub enum Token {
     // Datatypes
     True,
     False,
-    Number(f64),
+    Number(String, f64),
     String(String),
     Nil,
 
@@ -140,7 +140,8 @@ pub fn tokenize(file_content: String) -> (Vec<Token>, ExitCode) {
                     }
                 }
 
-                tokens.push(Token::Number(num.parse().unwrap()));
+                let num_clone = num.clone();
+                tokens.push(Token::Number(num_clone, num.parse().unwrap()));
                 if dot {
                     tokens.push(Token::Dot);
                 }
@@ -253,7 +254,7 @@ impl fmt::Display for Token {
         match self {
             Token::Identifier(s) => write!(f, "IDENTIFIER {} null", s),
             Token::String(s) => write!(f, "STRING \"{}\" {}", s, s),
-            Token::Number(n) => write!(f, "NUMBER {} {:?}", n, n),
+            Token::Number(s, n) => write!(f, "NUMBER {} {:?}", s, n),
             Token::True => write!(f, "TRUE true null"),
             Token::False => write!(f, "FALSE false null"),
             Token::Nil => write!(f, "NIL nil null"),
