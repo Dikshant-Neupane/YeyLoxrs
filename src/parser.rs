@@ -41,22 +41,35 @@ impl Parser {
 
     // ────────────────────────────────────────────────
     // Parsing hierarchy (precedence)
-    // expression → factor
-    // factor     → term ( ( "+" | "-" ) term )*
-    // term       → unary ( ( "*" | "/" ) unary )*
+    // expression → comparison ;
+    // comparison → term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
+    // term     → factor ( ( "+" | "-" ) factor )*
+    // factor       → unary ( ( "*" | "/" ) unary )*
     // unary      → ( "!" | "-" ) unary | primary
     // primary    → literals | "(" expression ")"
     // ────────────────────────────────────────────────
 
     fn parse_expr(&mut self) -> Option<Expr> {
-        self.parse_factor()
+        self.parse_comparison()
     }
 
-    fn parse_factor(&mut self) -> Option<Expr> {
-        self.fold_left(Self::parse_term, &[Token::Plus, Token::Minus])
+    fn parse_comparison(&mut self) -> Option<Expr> {
+        self.fold_left(
+            Self::parse_term,
+            &[
+                Token::Greater,
+                Token::GreaterEqual,
+                Token::Less,
+                Token::LessEqual,
+            ],
+        )
     }
 
     fn parse_term(&mut self) -> Option<Expr> {
+        self.fold_left(Self::parse_factor, &[Token::Plus, Token::Minus])
+    }
+
+    fn parse_factor(&mut self) -> Option<Expr> {
         self.fold_left(Self::parse_unary, &[Token::Star, Token::Slash])
     }
 
