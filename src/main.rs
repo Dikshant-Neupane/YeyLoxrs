@@ -31,7 +31,7 @@ fn main() {
             });
 
             if file_contents.is_empty() {
-                exit(ExitCode::SyntaxError as i32);
+                exit(ExitCode::Success as i32);
             }
 
             let tokens;
