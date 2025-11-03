@@ -19,7 +19,8 @@ impl Interpreter {
                         if let LiteralValue::Number(n) = right_val {
                             (LiteralValue::Number(-n), ExitCode::Success)
                         } else {
-                            panic!("Unary '-' applied to non-number");
+                            eprintln!("Operand must be a number.");
+                            (LiteralValue::Nil, ExitCode::RuntimeError)
                         }
                     }
                     Token::Bang => {

@@ -11,6 +11,7 @@ use std::{env, fs, process::exit};
 enum ExitCode {
     Success = 0,
     SyntaxError = 65,
+    RuntimeError = 70,
     UnknownCommand = 127,
 }
 
