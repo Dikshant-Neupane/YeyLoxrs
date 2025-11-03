@@ -99,7 +99,7 @@ fn run_evaluate(file_contents: &str) -> ExitCode {
             let interpreter = Interpreter::new();
             let (value, exit_code) = interpreter.evaluate(&expr);
 
-            println!("{}", value);
+            println!("{:#}", value);
             exit_code
         }
         None => {
