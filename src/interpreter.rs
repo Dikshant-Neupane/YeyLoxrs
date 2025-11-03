@@ -8,20 +8,15 @@ impl Interpreter {
     }
 
     pub fn evaluate(&self, expr: &Expr) -> (LiteralValue, ExitCode) {
-        (
-            match expr {
-                Expr::Literal(l) => l.clone(),
-                Expr::Grouping(_) => {
-                    todo!()
-                }
-                Expr::Binary { .. } => {
-                    todo!()
-                }
-                Expr::Unary { .. } => {
-                    todo!()
-                }
-            },
-            ExitCode::Success,
-        )
+        match expr {
+            Expr::Literal(val) => (val.clone(), ExitCode::Success),
+            Expr::Grouping(expr) => self.evaluate(expr),
+            Expr::Binary { .. } => {
+                todo!()
+            }
+            Expr::Unary { .. } => {
+                todo!()
+            }
+        }
     }
 }
