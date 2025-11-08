@@ -9,7 +9,6 @@ pub enum LiteralValue {
     String(String),
     Bool(bool),
     Nil,
-    Nope,
 }
 
 impl PartialEq for LiteralValue {
@@ -33,6 +32,7 @@ impl PartialEq for LiteralValue {
 #[derive(Clone, Debug)]
 pub enum Expr {
     Literal(LiteralValue),
+    Variable(String),
     Grouping(Box<Expr>),
     Binary {
         left: Box<Expr>,
@@ -92,12 +92,12 @@ impl Parser {
     }
 
     fn var_declaration(&mut self) -> Result<Stmt, ExitCode> {
-        let name = self.advance().ok_or_else(|| {
+        let identifier = self.advance().ok_or_else(|| {
             eprintln!("Expect variable name after 'var'.");
             ExitCode::SyntaxError
         })?;
 
-        if !matches!(name, Token::Identifier(_)) {
+        if !matches!(identifier, Token::Identifier(_)) {
             eprintln!("Expect variable name after 'var'.");
             return Err(ExitCode::SyntaxError);
         }
@@ -109,7 +109,12 @@ impl Parser {
         };
 
         self.consume(Token::Semicolon, "Expect ';' after variable declaration.")?;
-        Ok(Stmt::Var { name, initializer })
+        if let Token::Identifier(name) = identifier {
+            Ok(Stmt::Var { name, initializer })
+        } else {
+            eprintln!("Expect variable name after 'var'.");
+            Err(ExitCode::SyntaxError)
+        }
     }
 
     // ────────────────────────────────────────────────
@@ -176,8 +181,9 @@ impl Parser {
                 self.consume(Token::RightParen, "Expect ')' after expression.")?;
                 Ok(Expr::Grouping(Box::new(expr)))
             }
+            Some(Token::Identifier(id)) => Ok(Expr::Variable(id)),
             _ => {
-                eprintln!("Expect expression.");
+                eprintln!("Token not implemented for {:?}", self.peek());
                 Err(ExitCode::SyntaxError)
             }
         }
@@ -265,7 +271,6 @@ impl fmt::Display for LiteralValue {
             }
             LiteralValue::String(s) => write!(f, "{}", s),
             LiteralValue::Nil => write!(f, "nil"),
-            LiteralValue::Nope => write!(f, ""),
         }
     }
 }
@@ -274,6 +279,7 @@ impl fmt::Display for Expr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Expr::Literal(val) => write!(f, "{}", val),
+            Expr::Variable(name) => write!(f, "(var {})", name),
             Expr::Grouping(expr) => write!(f, "(group {})", expr),
             Expr::Unary { operator, right } => write!(f, "({} {})", operator.to_string(), right),
             Expr::Binary {

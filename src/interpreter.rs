@@ -2,15 +2,20 @@ use crate::parser::{Expr, LiteralValue};
 use crate::stmt::Stmt;
 use crate::tokenizer::Token;
 use crate::ExitCode;
+use std::collections::HashMap;
 
-pub struct Interpreter;
+pub struct Interpreter {
+    env: HashMap<String, LiteralValue>,
+}
 
 impl Interpreter {
     pub fn new() -> Self {
-        Interpreter
+        Interpreter {
+            env: HashMap::new(),
+        }
     }
 
-    pub fn execute(&self, stmt: &Stmt) -> ExitCode {
+    pub fn execute(&mut self, stmt: &Stmt) -> ExitCode {
         match stmt {
             Stmt::Print(expr) => match self.evaluate(expr) {
                 Ok(val) => println!("{:#}", val),
@@ -21,6 +26,22 @@ impl Interpreter {
                     return code;
                 }
             }
+            Stmt::Var { name, initializer } => {
+                let value = match initializer {
+                    Some(expr) => match self.evaluate(expr) {
+                        Ok(v) => v,
+                        Err(code) => return code,
+                    },
+                    None => {
+                        eprintln!("Variable '{}' declared without initializer", name);
+                        return ExitCode::RuntimeError;
+                    }
+                };
+
+                // TODO: Check if variable already exists
+                self.env.insert(name.to_string(), value);
+            }
+
             _ => todo!("Other statements not implemented yet"),
         }
         ExitCode::Success
@@ -29,6 +50,15 @@ impl Interpreter {
     pub fn evaluate(&self, expr: &Expr) -> Result<LiteralValue, ExitCode> {
         match expr {
             Expr::Literal(val) => Ok(val.clone()),
+
+            Expr::Variable(name) => {
+                if let Some(val) = self.env.get(name) {
+                    return Ok(val.clone());
+                }
+
+                eprintln!("Variable '{}' declared without variable", name);
+                Err(ExitCode::RuntimeError)
+            }
 
             Expr::Grouping(expr) => self.evaluate(expr),
 

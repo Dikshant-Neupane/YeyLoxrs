@@ -70,7 +70,7 @@ fn run(file_contents: &str) -> ExitCode {
         Err(err) => return err,
     };
 
-    let interpreter = Interpreter::new();
+    let mut interpreter = Interpreter::new();
     for stmt in statements {
         let result = interpreter.execute(&stmt);
         if result != ExitCode::Success {
