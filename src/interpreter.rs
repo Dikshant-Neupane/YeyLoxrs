@@ -32,10 +32,7 @@ impl Interpreter {
                         Ok(v) => v,
                         Err(code) => return code,
                     },
-                    None => {
-                        eprintln!("Variable '{}' declared without initializer", name);
-                        return ExitCode::RuntimeError;
-                    }
+                    None => LiteralValue::Nil,
                 };
 
                 // TODO: Check if variable already exists
