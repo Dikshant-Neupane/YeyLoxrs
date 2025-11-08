@@ -122,7 +122,7 @@ impl Parser {
     // primary    → literals | "(" expression ")"
     // ────────────────────────────────────────────────
 
-    fn parse_expr(&mut self) -> Result<Expr, ExitCode> {
+    pub fn parse_expr(&mut self) -> Result<Expr, ExitCode> {
         self.parse_equality()
     }
 

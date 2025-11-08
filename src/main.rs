@@ -5,7 +5,6 @@ mod tokenizer;
 
 use crate::interpreter::Interpreter;
 use crate::parser::Parser;
-use crate::stmt::Stmt::Expression;
 use crate::tokenizer::{tokenize, Token};
 use std::{env, fs, process::exit};
 
@@ -101,22 +100,12 @@ fn run_parse(file_contents: &str) -> ExitCode {
     }
 
     let mut parser = Parser::new(tokens);
-    let parsed = match parser.parse() {
-        Ok(stmts) => stmts,
-        Err(err) => return err,
-    };
-
-    if parsed.is_empty() {
-        eprintln!("Parse error: no valid statements.");
-        return ExitCode::SyntaxError;
-    }
-
-    match &parsed[0] {
-        Expression(expr) => {
-            print!("{}", expr);
+    match parser.parse_expr() {
+        Ok(expr) => {
+            println!("{}", expr);
             ExitCode::Success
         }
-        _ => ExitCode::UnknownCommand,
+        Err(err) => err,
     }
 }
 
@@ -128,20 +117,10 @@ fn run_evaluate(file_contents: &str) -> ExitCode {
     }
 
     let mut parser = Parser::new(tokens);
-    let parsed = match parser.parse() {
-        Ok(stmts) => stmts,
-        Err(err) => return err,
-    };
-
-    if parsed.is_empty() {
-        eprintln!("Parse error: no valid expressions.");
-        return ExitCode::SyntaxError;
-    }
-
-    match &parsed[0] {
-        Expression(expr) => {
+    match parser.parse_expr() {
+        Ok(expr) => {
             let interpreter = Interpreter::new();
-            match interpreter.evaluate(expr) {
+            match interpreter.evaluate(&expr) {
                 Ok(value) => {
                     println!("{:#}", value);
                     ExitCode::Success
@@ -149,9 +128,6 @@ fn run_evaluate(file_contents: &str) -> ExitCode {
                 Err(err_code) => err_code,
             }
         }
-        _ => {
-            eprintln!("Parse error: unexpected statement type.");
-            ExitCode::SyntaxError
-        }
+        Err(err) => err,
     }
 }
