@@ -35,7 +35,6 @@ impl Interpreter {
                     None => LiteralValue::Nil,
                 };
 
-                // TODO: Check if variable already exists
                 self.env.insert(name.to_string(), value);
             }
 
