@@ -1,13 +1,16 @@
 mod interpreter;
 mod parser;
+mod stmt;
 mod tokenizer;
 
 use crate::interpreter::Interpreter;
 use crate::parser::Parser;
+use crate::stmt::Stmt::Expression;
 use crate::tokenizer::{tokenize, Token};
 use std::{env, fs, process::exit};
 
 /// Exit codes following Lox-style conventions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExitCode {
     Success = 0,
     SyntaxError = 65,
@@ -45,6 +48,7 @@ fn main() {
         "tokenize" => run_tokenize(&file_contents),
         "parse" => run_parse(&file_contents),
         "evaluate" => run_evaluate(&file_contents),
+        "run" => run(&file_contents),
         other => {
             eprintln!("Unknown command: {}", other);
             ExitCode::UnknownCommand
@@ -52,6 +56,30 @@ fn main() {
     };
 
     exit(exit_code as i32);
+}
+
+/// Runs full interpretation: tokenize → parse → execute.
+fn run(file_contents: &str) -> ExitCode {
+    let (tokens, code) = tokenize(file_contents.to_string(), false);
+    if code == ExitCode::SyntaxError {
+        return code;
+    }
+
+    let mut parser = Parser::new(tokens);
+    let statements = match parser.parse() {
+        Ok(stmts) => stmts,
+        Err(err) => return err,
+    };
+
+    let interpreter = Interpreter::new();
+    for stmt in statements {
+        let result = interpreter.execute(&stmt);
+        if result != ExitCode::Success {
+            return result;
+        }
+    }
+
+    ExitCode::Success
 }
 
 /// Handles the `tokenize` command.
@@ -68,43 +96,61 @@ fn run_tokenize(file_contents: &str) -> ExitCode {
 /// Handles the `parse` command.
 fn run_parse(file_contents: &str) -> ExitCode {
     let (tokens, code) = tokenize(file_contents.to_string(), false);
-
-    if matches!(code, ExitCode::SyntaxError) {
+    if code == ExitCode::SyntaxError {
         return code;
     }
 
     let mut parser = Parser::new(tokens);
+    let parsed = match parser.parse() {
+        Ok(stmts) => stmts,
+        Err(err) => return err,
+    };
 
-    match parser.parse() {
-        Some(expr) => {
+    if parsed.is_empty() {
+        eprintln!("Parse error: no valid statements.");
+        return ExitCode::SyntaxError;
+    }
+
+    match &parsed[0] {
+        Expression(expr) => {
             print!("{}", expr);
             ExitCode::Success
         }
-        None => {
-            eprintln!("Parse error: no valid expression.");
-            ExitCode::SyntaxError
-        }
+        _ => ExitCode::UnknownCommand,
     }
 }
 
 /// Handles the `evaluate` command.
 fn run_evaluate(file_contents: &str) -> ExitCode {
     let (tokens, code) = tokenize(file_contents.to_string(), false);
-    if matches!(code, ExitCode::SyntaxError) {
+    if code == ExitCode::SyntaxError {
         return code;
     }
 
     let mut parser = Parser::new(tokens);
-    match parser.parse() {
-        Some(expr) => {
-            let interpreter = Interpreter::new();
-            let (value, exit_code) = interpreter.evaluate(&expr);
+    let parsed = match parser.parse() {
+        Ok(stmts) => stmts,
+        Err(err) => return err,
+    };
 
-            println!("{:#}", value);
-            exit_code
+    if parsed.is_empty() {
+        eprintln!("Parse error: no valid expressions.");
+        return ExitCode::SyntaxError;
+    }
+
+    match &parsed[0] {
+        Expression(expr) => {
+            let interpreter = Interpreter::new();
+            match interpreter.evaluate(expr) {
+                Ok(value) => {
+                    println!("{:#}", value);
+                    ExitCode::Success
+                }
+                Err(err_code) => err_code,
+            }
         }
-        None => {
-            eprintln!("Parse error: no valid expression.");
+        _ => {
+            eprintln!("Parse error: unexpected statement type.");
             ExitCode::SyntaxError
         }
     }

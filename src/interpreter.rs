@@ -1,42 +1,62 @@
 use crate::parser::{Expr, LiteralValue};
+use crate::stmt::Stmt;
 use crate::tokenizer::Token;
 use crate::ExitCode;
 
 pub struct Interpreter;
+
 impl Interpreter {
     pub fn new() -> Self {
         Interpreter
     }
 
-    pub fn evaluate(&self, expr: &Expr) -> (LiteralValue, ExitCode) {
-        match expr {
-            Expr::Literal(val) => (val.clone(), ExitCode::Success),
-            Expr::Grouping(expr) => self.evaluate(expr),
-            Expr::Unary { operator, right } => {
-                let right_val = self.evaluate(right).0;
-                match operator {
-                    Token::Minus => {
-                        if let LiteralValue::Number(n) = right_val {
-                            (LiteralValue::Number(-n), ExitCode::Success)
-                        } else {
-                            eprintln!("Operand must be a number.");
-                            (LiteralValue::Nope, ExitCode::RuntimeError)
-                        }
-                    }
-                    Token::Bang => {
-                        let is_truthy = !Self::is_truthy(&right_val);
-                        (LiteralValue::Bool(is_truthy), ExitCode::Success)
-                    }
-                    _ => unreachable!(),
+    pub fn execute(&self, stmt: &Stmt) -> ExitCode {
+        match stmt {
+            Stmt::Print(expr) => match self.evaluate(expr) {
+                Ok(val) => println!("{:#}", val),
+                Err(code) => return code,
+            },
+            Stmt::Expression(expr) => {
+                if let Err(code) = self.evaluate(expr) {
+                    return code;
                 }
             }
+            _ => todo!("Other statements not implemented yet"),
+        }
+        ExitCode::Success
+    }
+
+    pub fn evaluate(&self, expr: &Expr) -> Result<LiteralValue, ExitCode> {
+        match expr {
+            Expr::Literal(val) => Ok(val.clone()),
+
+            Expr::Grouping(expr) => self.evaluate(expr),
+
+            Expr::Unary { operator, right } => {
+                let right_val = self.evaluate(right)?;
+                match operator {
+                    Token::Minus => match right_val {
+                        LiteralValue::Number(n) => Ok(LiteralValue::Number(-n)),
+                        _ => {
+                            eprintln!("Operand must be a number.");
+                            Err(ExitCode::RuntimeError)
+                        }
+                    },
+                    Token::Bang => {
+                        let is_truthy = !Self::is_truthy(&right_val);
+                        Ok(LiteralValue::Bool(is_truthy))
+                    }
+                    _ => unreachable!("Unexpected unary operator: {:?}", operator),
+                }
+            }
+
             Expr::Binary {
                 left,
                 operator,
                 right,
             } => {
-                let left_val = self.evaluate(left).0;
-                let right_val = self.evaluate(right).0;
+                let left_val = self.evaluate(left)?;
+                let right_val = self.evaluate(right)?;
 
                 match operator {
                     Token::Plus => Self::add(left_val, right_val),
@@ -49,14 +69,12 @@ impl Interpreter {
                     Token::Less => Self::compare_op(left_val, right_val, |a, b| a < b),
                     Token::LessEqual => Self::compare_op(left_val, right_val, |a, b| a <= b),
 
-                    Token::EqualEqual => (
-                        LiteralValue::Bool(Self::is_equal(&left_val, &right_val)),
-                        ExitCode::Success,
-                    ),
-                    Token::BangEqual => (
-                        LiteralValue::Bool(!Self::is_equal(&left_val, &right_val)),
-                        ExitCode::Success,
-                    ),
+                    Token::EqualEqual => {
+                        Ok(LiteralValue::Bool(Self::is_equal(&left_val, &right_val)))
+                    }
+                    Token::BangEqual => {
+                        Ok(LiteralValue::Bool(!Self::is_equal(&left_val, &right_val)))
+                    }
 
                     _ => panic!("Unsupported binary operator {:?}", operator),
                 }
@@ -65,48 +83,44 @@ impl Interpreter {
     }
 
     fn is_truthy(value: &LiteralValue) -> bool {
-        !matches!(value, &LiteralValue::Nil | &LiteralValue::Bool(false))
+        !matches!(value, LiteralValue::Nil | LiteralValue::Bool(false))
     }
 
     fn is_equal(a: &LiteralValue, b: &LiteralValue) -> bool {
         a == b
     }
 
-    fn numeric_op<F>(a: LiteralValue, b: LiteralValue, f: F) -> (LiteralValue, ExitCode)
+    fn numeric_op<F>(a: LiteralValue, b: LiteralValue, f: F) -> Result<LiteralValue, ExitCode>
     where
         F: Fn(f64, f64) -> f64,
     {
         if let (LiteralValue::Number(x), LiteralValue::Number(y)) = (a, b) {
-            (LiteralValue::Number(f(x, y)), ExitCode::Success)
+            Ok(LiteralValue::Number(f(x, y)))
         } else {
             eprintln!("Operands must be numbers");
-            (LiteralValue::Nope, ExitCode::RuntimeError)
+            Err(ExitCode::RuntimeError)
         }
     }
 
-    fn compare_op<F>(a: LiteralValue, b: LiteralValue, f: F) -> (LiteralValue, ExitCode)
+    fn compare_op<F>(a: LiteralValue, b: LiteralValue, f: F) -> Result<LiteralValue, ExitCode>
     where
         F: Fn(f64, f64) -> bool,
     {
         if let (LiteralValue::Number(x), LiteralValue::Number(y)) = (a, b) {
-            (LiteralValue::Bool(f(x, y)), ExitCode::Success)
+            Ok(LiteralValue::Bool(f(x, y)))
         } else {
             eprintln!("Operands must be numbers for comparison");
-            (LiteralValue::Nope, ExitCode::RuntimeError)
+            Err(ExitCode::RuntimeError)
         }
     }
 
-    fn add(a: LiteralValue, b: LiteralValue) -> (LiteralValue, ExitCode) {
+    fn add(a: LiteralValue, b: LiteralValue) -> Result<LiteralValue, ExitCode> {
         match (a, b) {
-            (LiteralValue::Number(x), LiteralValue::Number(y)) => {
-                (LiteralValue::Number(x + y), ExitCode::Success)
-            }
-            (LiteralValue::String(x), LiteralValue::String(y)) => {
-                (LiteralValue::String(x + &y), ExitCode::Success)
-            }
+            (LiteralValue::Number(x), LiteralValue::Number(y)) => Ok(LiteralValue::Number(x + y)),
+            (LiteralValue::String(x), LiteralValue::String(y)) => Ok(LiteralValue::String(x + &y)),
             _ => {
                 eprintln!("Operands must be two numbers or two strings");
-                (LiteralValue::Nope, ExitCode::RuntimeError)
+                Err(ExitCode::RuntimeError)
             }
         }
     }

@@ -1,4 +1,6 @@
+use crate::stmt::Stmt;
 use crate::tokenizer::Token;
+use crate::ExitCode;
 use std::fmt;
 
 #[derive(Debug, Clone)]
@@ -13,7 +15,6 @@ pub enum LiteralValue {
 impl PartialEq for LiteralValue {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
-            // Numbers — same as Lox: NaN != NaN
             (LiteralValue::Number(a), LiteralValue::Number(b)) => {
                 if a.is_nan() || b.is_nan() {
                     false
@@ -21,17 +22,9 @@ impl PartialEq for LiteralValue {
                     a == b
                 }
             }
-
-            // Strings compare by content
             (LiteralValue::String(a), LiteralValue::String(b)) => a == b,
-
-            // Booleans compare directly
             (LiteralValue::Bool(a), LiteralValue::Bool(b)) => a == b,
-
-            // Nil == Nil only
             (LiteralValue::Nil, LiteralValue::Nil) => true,
-
-            // All other type pairs are false
             _ => false,
         }
     }
@@ -52,7 +45,6 @@ pub enum Expr {
     },
 }
 
-// Parser
 pub struct Parser {
     tokens: Vec<Token>,
     current: usize,
@@ -63,8 +55,61 @@ impl Parser {
         Self { tokens, current: 0 }
     }
 
-    pub fn parse(&mut self) -> Option<Expr> {
-        self.parse_expr()
+    pub fn parse(&mut self) -> Result<Vec<Stmt>, ExitCode> {
+        let mut statements = Vec::new();
+        while !self.is_at_end() {
+            statements.push(self.parse_declaration()?);
+        }
+        Ok(statements)
+    }
+
+    fn parse_declaration(&mut self) -> Result<Stmt, ExitCode> {
+        if self.match_any(&[Token::Var]) {
+            self.var_declaration()
+        } else {
+            self.statement()
+        }
+    }
+
+    fn statement(&mut self) -> Result<Stmt, ExitCode> {
+        if self.match_any(&[Token::Print]) {
+            return self.print_statement();
+        }
+        let expr = self.parse_expr()?;
+        self.consume(Token::Semicolon, "Expect ';' after expression.")?;
+        Ok(Stmt::Expression(expr))
+    }
+
+    fn print_statement(&mut self) -> Result<Stmt, ExitCode> {
+        // Enforce: something must follow `print`
+        if matches!(self.peek(), Some(Token::Semicolon)) {
+            eprintln!("Error: Expected expression after 'print'.");
+            return Err(ExitCode::SyntaxError);
+        }
+        let expr = self.parse_expr()?;
+        self.consume(Token::Semicolon, "Expect ';' after value.")?;
+        Ok(Stmt::Print(expr))
+    }
+
+    fn var_declaration(&mut self) -> Result<Stmt, ExitCode> {
+        let name = self.advance().ok_or_else(|| {
+            eprintln!("Expect variable name after 'var'.");
+            ExitCode::SyntaxError
+        })?;
+
+        if !matches!(name, Token::Identifier(_)) {
+            eprintln!("Expect variable name after 'var'.");
+            return Err(ExitCode::SyntaxError);
+        }
+
+        let initializer = if self.match_any(&[Token::Equal]) {
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+
+        self.consume(Token::Semicolon, "Expect ';' after variable declaration.")?;
+        Ok(Stmt::Var { name, initializer })
     }
 
     // ────────────────────────────────────────────────
@@ -77,18 +122,18 @@ impl Parser {
     // primary    → literals | "(" expression ")"
     // ────────────────────────────────────────────────
 
-    fn parse_expr(&mut self) -> Option<Expr> {
+    fn parse_expr(&mut self) -> Result<Expr, ExitCode> {
         self.parse_equality()
     }
 
-    fn parse_equality(&mut self) -> Option<Expr> {
+    fn parse_equality(&mut self) -> Result<Expr, ExitCode> {
         self.fold_left(
             Self::parse_comparison,
             &[Token::EqualEqual, Token::BangEqual],
         )
     }
 
-    fn parse_comparison(&mut self) -> Option<Expr> {
+    fn parse_comparison(&mut self) -> Result<Expr, ExitCode> {
         self.fold_left(
             Self::parse_term,
             &[
@@ -100,19 +145,19 @@ impl Parser {
         )
     }
 
-    fn parse_term(&mut self) -> Option<Expr> {
+    fn parse_term(&mut self) -> Result<Expr, ExitCode> {
         self.fold_left(Self::parse_factor, &[Token::Plus, Token::Minus])
     }
 
-    fn parse_factor(&mut self) -> Option<Expr> {
+    fn parse_factor(&mut self) -> Result<Expr, ExitCode> {
         self.fold_left(Self::parse_unary, &[Token::Star, Token::Slash])
     }
 
-    fn parse_unary(&mut self) -> Option<Expr> {
+    fn parse_unary(&mut self) -> Result<Expr, ExitCode> {
         if self.match_any(&[Token::Bang, Token::Minus]) {
-            let operator = self.previous()?.clone();
+            let operator = self.previous().cloned().unwrap();
             let right = self.parse_unary()?;
-            return Some(Expr::Unary {
+            return Ok(Expr::Unary {
                 operator,
                 right: Box::new(right),
             });
@@ -120,40 +165,36 @@ impl Parser {
         self.parse_primary()
     }
 
-    fn parse_primary(&mut self) -> Option<Expr> {
-        match self.advance()? {
-            Token::Boolean(b) => Some(Expr::Literal(LiteralValue::Bool(b))),
-            Token::Number(n) => Some(Expr::Literal(LiteralValue::Number(n))),
-            Token::String(s) => Some(Expr::Literal(LiteralValue::String(s))),
-            Token::Nil => Some(Expr::Literal(LiteralValue::Nil)),
-
-            Token::LeftParen => {
+    fn parse_primary(&mut self) -> Result<Expr, ExitCode> {
+        match self.advance() {
+            Some(Token::Boolean(b)) => Ok(Expr::Literal(LiteralValue::Bool(b))),
+            Some(Token::Number(n)) => Ok(Expr::Literal(LiteralValue::Number(n))),
+            Some(Token::String(s)) => Ok(Expr::Literal(LiteralValue::String(s))),
+            Some(Token::Nil) => Ok(Expr::Literal(LiteralValue::Nil)),
+            Some(Token::LeftParen) => {
                 let expr = self.parse_expr()?;
-                if self.match_any(&[Token::RightParen]) {
-                    Some(Expr::Grouping(Box::new(expr)))
-                } else {
-                    eprintln!("Error: expected ')' after expression");
-                    None
-                }
+                self.consume(Token::RightParen, "Expect ')' after expression.")?;
+                Ok(Expr::Grouping(Box::new(expr)))
             }
-
-            _ => None,
+            _ => {
+                eprintln!("Expect expression.");
+                Err(ExitCode::SyntaxError)
+            }
         }
     }
 
-    // ────────────────────────────────────────────────
+    // ────────────────
     // Helpers
-    // ────────────────────────────────────────────────
+    // ────────────────
 
     /// Fold left-associative binary operators of the same precedence
-    fn fold_left<F>(&mut self, sub_parser: F, ops: &[Token]) -> Option<Expr>
+    fn fold_left<F>(&mut self, sub_parser: F, ops: &[Token]) -> Result<Expr, ExitCode>
     where
-        F: Fn(&mut Parser) -> Option<Expr>,
+        F: Fn(&mut Parser) -> Result<Expr, ExitCode>,
     {
         let mut expr = sub_parser(self)?;
-
         while self.match_any(ops) {
-            let operator = self.previous()?.clone();
+            let operator = self.previous().cloned().unwrap();
             let right = sub_parser(self)?;
             expr = Expr::Binary {
                 left: Box::new(expr),
@@ -161,8 +202,7 @@ impl Parser {
                 right: Box::new(right),
             };
         }
-
-        Some(expr)
+        Ok(expr)
     }
 
     fn match_any(&mut self, types: &[Token]) -> bool {
@@ -175,6 +215,14 @@ impl Parser {
             }
         }
         false
+    }
+
+    fn consume(&mut self, expected: Token, msg: &str) -> Result<Token, ExitCode> {
+        if self.match_any(&[expected.clone()]) {
+            return Ok(self.previous().cloned().unwrap());
+        }
+        eprintln!("{}", msg);
+        Err(ExitCode::SyntaxError)
     }
 
     fn advance(&mut self) -> Option<Token> {
@@ -199,6 +247,10 @@ impl Parser {
         matches!(self.peek(), Some(Token::EOF))
     }
 }
+
+// ────────────────
+// Display impls
+// ────────────────
 
 impl fmt::Display for LiteralValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
