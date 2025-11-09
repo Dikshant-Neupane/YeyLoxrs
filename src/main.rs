@@ -1,6 +1,6 @@
+mod ast;
 mod interpreter;
 mod parser;
-mod stmt;
 mod tokenizer;
 
 use crate::interpreter::Interpreter;

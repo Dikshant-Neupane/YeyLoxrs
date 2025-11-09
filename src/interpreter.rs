@@ -1,5 +1,4 @@
-use crate::parser::{Expr, LiteralValue};
-use crate::stmt::Stmt;
+use crate::ast::{Expr, LiteralValue, Stmt};
 use crate::tokenizer::Token;
 use crate::ExitCode;
 use std::cell::RefCell;

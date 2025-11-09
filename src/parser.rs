@@ -1,33 +1,6 @@
-use crate::stmt::Stmt;
+use crate::ast::{Expr, LiteralValue, Stmt};
 use crate::tokenizer::Token;
 use crate::ExitCode;
-use std::fmt;
-
-#[derive(Debug, Clone,  PartialEq)]
-pub enum LiteralValue {
-    Number(f64),
-    String(String),
-    Bool(bool),
-    Nil,
-}
-
-#[derive(Clone, Debug)]
-pub enum Expr {
-    Literal(LiteralValue),
-    Variable(String),
-    Assign(String, Box<Expr>),
-    Grouping(Box<Expr>),
-    Binary {
-        left: Box<Expr>,
-        operator: Token,
-        right: Box<Expr>,
-    },
-    Unary {
-        operator: Token,
-        right: Box<Expr>,
-    },
-}
-
 // ────────────────
 // Parser
 // ────────────────
@@ -88,6 +61,9 @@ impl Parser {
     // ────────────────
 
     fn statement(&mut self) -> Result<Stmt, ExitCode> {
+        if self.match_any(&[Token::If]) {
+            return self.if_statement()
+        }
         if self.match_any(&[Token::LeftBrace]) {
             return Ok(Stmt::Block(self.parse_block()?));
         }
@@ -99,6 +75,10 @@ impl Parser {
         let expr = self.parse_expr()?;
         self.consume(Token::Semicolon, "Expect ';' after expression.")?;
         Ok(Stmt::Expression(expr))
+    }
+
+    fn if_statement(&mut self) -> Result<Stmt, ExitCode>{
+        todo!();
     }
 
     fn print_statement(&mut self) -> Result<Stmt, ExitCode> {
@@ -149,7 +129,10 @@ impl Parser {
     }
 
     fn parse_equality(&mut self) -> Result<Expr, ExitCode> {
-        self.fold_left(Self::parse_comparison, &[Token::EqualEqual, Token::BangEqual])
+        self.fold_left(
+            Self::parse_comparison,
+            &[Token::EqualEqual, Token::BangEqual],
+        )
     }
 
     fn parse_comparison(&mut self) -> Result<Expr, ExitCode> {
@@ -268,41 +251,5 @@ impl Parser {
 
     fn is_at_end(&self) -> bool {
         matches!(self.peek(), Some(Token::EOF))
-    }
-}
-
-// ────────────────
-// Display impls
-// ────────────────
-
-impl fmt::Display for LiteralValue {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            LiteralValue::Bool(b) => write!(f, "{}", b),
-            LiteralValue::Number(n) => {
-                if f.alternate() {
-                    write!(f, "{}", n)
-                } else {
-                    write!(f, "{:?}", n)
-                }
-            }
-            LiteralValue::String(s) => write!(f, "{}", s),
-            LiteralValue::Nil => write!(f, "nil"),
-        }
-    }
-}
-
-impl fmt::Display for Expr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Expr::Literal(val) => write!(f, "{}", val),
-            Expr::Variable(name) => write!(f, "(var {})", name),
-            Expr::Assign(name, value) => write!(f, "(assign {} {})", name, value),
-            Expr::Grouping(expr) => write!(f, "(group {})", expr),
-            Expr::Unary { operator, right } => write!(f, "({} {})", operator.to_string(), right),
-            Expr::Binary { left, operator, right } => {
-                write!(f, "({} {} {})", operator.to_string(), left, right)
-            }
-        }
     }
 }
