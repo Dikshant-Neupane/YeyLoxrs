@@ -64,6 +64,9 @@ impl Parser {
         if self.match_any(&[Token::If]) {
             return self.if_statement();
         }
+        if self.match_any(&[Token::While]) {
+            return self.while_statement();
+        }
         if self.match_any(&[Token::LeftBrace]) {
             return self.parse_block();
         }
@@ -100,6 +103,19 @@ impl Parser {
             then_branch,
             else_branch,
         })
+    }
+
+    fn while_statement(&mut self) -> Result<Stmt, ExitCode> {
+        let condition = match self.parse_expr() {
+            Ok(expr) => Box::new(expr),
+            Err(code) => return Err(code),
+        };
+        let body = match self.statement() {
+            Ok(block) => Box::new(block),
+            Err(code) => return Err(code),
+        };
+
+        Ok(Stmt::While { condition, body })
     }
 
     fn print_statement(&mut self) -> Result<Stmt, ExitCode> {
