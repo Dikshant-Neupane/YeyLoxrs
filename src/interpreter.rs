@@ -43,7 +43,7 @@ impl Interpreter {
         ExitCode::Success
     }
 
-    pub fn evaluate(&self, expr: &Expr) -> Result<LiteralValue, ExitCode> {
+    pub fn evaluate(&mut self, expr: &Expr) -> Result<LiteralValue, ExitCode> {
         match expr {
             Expr::Literal(val) => Ok(val.clone()),
 
@@ -54,6 +54,12 @@ impl Interpreter {
 
                 eprintln!("Variable '{}' declared without variable", name);
                 Err(ExitCode::RuntimeError)
+            }
+
+            Expr::Assign(name, expr) => {
+                let value = self.evaluate(expr)?;
+                self.env.insert(name.clone(), value.clone());
+                Ok(value)
             }
 
             Expr::Grouping(expr) => self.evaluate(expr),

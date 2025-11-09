@@ -33,6 +33,7 @@ impl PartialEq for LiteralValue {
 pub enum Expr {
     Literal(LiteralValue),
     Variable(String),
+    Assign(String, Box<Expr>),
     Grouping(Box<Expr>),
     Binary {
         left: Box<Expr>,
@@ -119,7 +120,9 @@ impl Parser {
 
     // ────────────────────────────────────────────────
     // Parsing hierarchy (precedence)
-    // expression → comparison ;
+    // expression → assignment ;
+    // assignment → IDENTIFIER "=" assignment | equality ;
+    // equality → comparison ( ( "==" | "!=" ) comparison )* ;
     // comparison → term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
     // term     → factor ( ( "+" | "-" ) factor )*
     // factor       → unary ( ( "*" | "/" ) unary )*
@@ -128,7 +131,25 @@ impl Parser {
     // ────────────────────────────────────────────────
 
     pub fn parse_expr(&mut self) -> Result<Expr, ExitCode> {
-        self.parse_equality()
+        self.parse_assignment()
+    }
+
+    fn parse_assignment(&mut self) -> Result<Expr, ExitCode> {
+        let expr = self.parse_equality()?;
+        
+        if self.match_any(&[Token::Equal]) {
+            let value = self.parse_assignment()?; // recursive -> right-associative
+
+            // ensure left side is a variable/identifier
+            return if let Expr::Variable(name) = expr {
+                Ok(Expr::Assign(name, Box::new(value)))
+            } else {
+                eprintln!("Invalid assignment target.");
+                Err(ExitCode::SyntaxError)
+            }
+        }
+
+        Ok(expr)
     }
 
     fn parse_equality(&mut self) -> Result<Expr, ExitCode> {
@@ -280,6 +301,7 @@ impl fmt::Display for Expr {
         match self {
             Expr::Literal(val) => write!(f, "{}", val),
             Expr::Variable(name) => write!(f, "(var {})", name),
+            Expr::Assign(name, value) => write!(f, "(assign {} {})", name, value),
             Expr::Grouping(expr) => write!(f, "(group {})", expr),
             Expr::Unary { operator, right } => write!(f, "({} {})", operator.to_string(), right),
             Expr::Binary {

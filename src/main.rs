@@ -119,7 +119,7 @@ fn run_evaluate(file_contents: &str) -> ExitCode {
     let mut parser = Parser::new(tokens);
     match parser.parse_expr() {
         Ok(expr) => {
-            let interpreter = Interpreter::new();
+            let mut interpreter = Interpreter::new();
             match interpreter.evaluate(&expr) {
                 Ok(value) => {
                     println!("{:#}", value);
