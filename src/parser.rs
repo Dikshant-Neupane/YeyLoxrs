@@ -279,7 +279,13 @@ impl fmt::Display for LiteralValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LiteralValue::Bool(b) => write!(f, "{}", b),
-            LiteralValue::Number(n) => write!(f, "{}", n),
+            LiteralValue::Number(n) => {
+                if f.alternate() {
+                    write!(f, "{}", n)
+                } else {
+                    write!(f, "{:?}", n)
+                }
+            }
             LiteralValue::String(s) => write!(f, "{}", s),
             LiteralValue::Nil => write!(f, "nil"),
         }
