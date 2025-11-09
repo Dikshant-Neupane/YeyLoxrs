@@ -132,7 +132,7 @@ impl Parser {
     }
 
     fn parse_assignment(&mut self) -> Result<Expr, ExitCode> {
-        let expr = self.parse_equality()?;
+        let expr = self.parse_logic_or()?;
 
         if self.match_any(&[Token::Equal]) {
             let value = self.parse_assignment()?; // right-associative
@@ -149,10 +149,39 @@ impl Parser {
         Ok(expr)
     }
 
+    fn parse_logic_or(&mut self) -> Result<Expr, ExitCode> {
+        self.fold_left(
+            Self::parse_logic_and,
+            &[Token::Or],
+            |left, operator, right| Expr::Logical {
+                left,
+                operator,
+                right,
+            },
+        )
+    }
+
+    fn parse_logic_and(&mut self) -> Result<Expr, ExitCode> {
+        self.fold_left(
+            Self::parse_equality,
+            &[Token::And],
+            |left, operator, right| Expr::Binary {
+                left,
+                operator,
+                right,
+            },
+        )
+    }
+
     fn parse_equality(&mut self) -> Result<Expr, ExitCode> {
         self.fold_left(
             Self::parse_comparison,
             &[Token::EqualEqual, Token::BangEqual],
+            |left, operator, right| Expr::Binary {
+                left,
+                operator,
+                right,
+            },
         )
     }
 
@@ -165,15 +194,36 @@ impl Parser {
                 Token::Less,
                 Token::LessEqual,
             ],
+            |left, operator, right| Expr::Binary {
+                left,
+                operator,
+                right,
+            },
         )
     }
 
     fn parse_term(&mut self) -> Result<Expr, ExitCode> {
-        self.fold_left(Self::parse_factor, &[Token::Plus, Token::Minus])
+        self.fold_left(
+            Self::parse_factor,
+            &[Token::Plus, Token::Minus],
+            |left, operator, right| Expr::Binary {
+                left,
+                operator,
+                right,
+            },
+        )
     }
 
     fn parse_factor(&mut self) -> Result<Expr, ExitCode> {
-        self.fold_left(Self::parse_unary, &[Token::Star, Token::Slash])
+        self.fold_left(
+            Self::parse_unary,
+            &[Token::Star, Token::Slash],
+            |left, operator, right| Expr::Binary {
+                left,
+                operator,
+                right,
+            },
+        )
     }
 
     fn parse_unary(&mut self) -> Result<Expr, ExitCode> {
@@ -211,19 +261,21 @@ impl Parser {
     // Helpers
     // ────────────────
 
-    fn fold_left<F>(&mut self, sub_parser: F, ops: &[Token]) -> Result<Expr, ExitCode>
+    fn fold_left<F, B>(
+        &mut self,
+        sub_parser: F,
+        ops: &[Token],
+        builder: B,
+    ) -> Result<Expr, ExitCode>
     where
         F: Fn(&mut Parser) -> Result<Expr, ExitCode>,
+        B: Fn(Box<Expr>, Token, Box<Expr>) -> Expr,
     {
         let mut expr = sub_parser(self)?;
         while self.match_any(ops) {
             let operator = self.previous().cloned().unwrap();
             let right = sub_parser(self)?;
-            expr = Expr::Binary {
-                left: Box::new(expr),
-                operator,
-                right: Box::new(right),
-            };
+            expr = builder(Box::new(expr), operator, Box::new(right))
         }
         Ok(expr)
     }

@@ -153,6 +153,32 @@ impl Interpreter {
                 self.env.borrow_mut().assign(name, value.clone())
             }
 
+            Expr::Logical {
+                left,
+                operator,
+                right,
+            } => {
+                let left = self.evaluate(left)?;
+
+                match operator {
+                    Token::Or => {
+                        if Self::is_truthy(&left) {
+                            Ok(left)
+                        } else {
+                            Ok(self.evaluate(right)?)
+                        }
+                    }
+                    Token::And => {
+                        if !Self::is_truthy(&left) {
+                            Ok(left)
+                        } else {
+                            Ok(self.evaluate(right)?)
+                        }
+                    }
+                    _ => panic!("Unsupported logical operator {:?}", operator),
+                }
+            }
+
             Expr::Grouping(expr) => self.evaluate(expr),
 
             Expr::Unary { operator, right } => {

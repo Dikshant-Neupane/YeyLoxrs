@@ -14,6 +14,11 @@ pub enum Expr {
     Literal(LiteralValue),
     Variable(String),
     Assign(String, Box<Expr>),
+    Logical {
+        left: Box<Expr>,
+        operator: Token,
+        right: Box<Expr>,
+    },
     Grouping(Box<Expr>),
     Binary {
         left: Box<Expr>,
@@ -39,7 +44,7 @@ pub enum Stmt {
         condition: Box<Expr>,
         then_branch: Box<Stmt>,
         else_branch: Option<Box<Stmt>>,
-    }
+    },
 }
 
 // ────────────────
@@ -72,6 +77,11 @@ impl fmt::Display for Expr {
             Expr::Grouping(expr) => write!(f, "(group {})", expr),
             Expr::Unary { operator, right } => write!(f, "({} {})", operator.to_string(), right),
             Expr::Binary {
+                left,
+                operator,
+                right,
+            }
+            | Expr::Logical {
                 left,
                 operator,
                 right,
