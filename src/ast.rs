@@ -38,7 +38,7 @@ pub enum Stmt {
     If {
         condition: Box<Expr>,
         then_branch: Box<Stmt>,
-        // else_branch: Option<Box<Stmt>>,
+        else_branch: Option<Box<Stmt>>,
     }
 }
 

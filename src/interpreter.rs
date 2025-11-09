@@ -125,6 +125,7 @@ impl Interpreter {
             Stmt::If {
                 condition,
                 then_branch,
+                else_branch,
             } => {
                 let condition_value = match self.evaluate(condition) {
                     Ok(val) => val,
@@ -132,6 +133,8 @@ impl Interpreter {
                 };
                 if Self::is_truthy(&condition_value) {
                     return self.execute(&then_branch);
+                } else if let Some(else_branch) = else_branch {
+                    return self.execute(&else_branch);
                 }
             }
         }

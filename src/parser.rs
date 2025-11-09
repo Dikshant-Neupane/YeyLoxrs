@@ -82,15 +82,23 @@ impl Parser {
             Ok(expr) => Box::new(expr),
             Err(code) => return Err(code),
         };
-
         let then_branch = match self.statement() {
             Ok(block) => Box::new(block),
             Err(code) => return Err(code),
         };
-        
+        let else_branch = if self.match_any(&[Token::Else]) {
+            match self.statement() {
+                Ok(block) => Some(Box::new(block)),
+                Err(code) => return Err(code),
+            }
+        } else {
+            None
+        };
+
         Ok(Stmt::If {
             condition,
             then_branch,
+            else_branch,
         })
     }
 
