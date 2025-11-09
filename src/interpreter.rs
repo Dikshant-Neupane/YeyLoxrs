@@ -121,6 +121,19 @@ impl Interpreter {
                 let new_env = Environment::enclosed(Rc::clone(&self.env));
                 return self.execute_block(stmts, new_env);
             }
+
+            Stmt::If {
+                condition,
+                then_branch,
+            } => {
+                let condition_value = match self.evaluate(condition) {
+                    Ok(val) => val,
+                    Err(code) => return code,
+                };
+                if Self::is_truthy(&condition_value) {
+                    return self.execute(&then_branch);
+                }
+            }
         }
 
         ExitCode::Success

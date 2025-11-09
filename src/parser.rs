@@ -62,10 +62,10 @@ impl Parser {
 
     fn statement(&mut self) -> Result<Stmt, ExitCode> {
         if self.match_any(&[Token::If]) {
-            return self.if_statement()
+            return self.if_statement();
         }
         if self.match_any(&[Token::LeftBrace]) {
-            return Ok(Stmt::Block(self.parse_block()?));
+            return self.parse_block();
         }
         if self.match_any(&[Token::Print]) {
             return self.print_statement();
@@ -77,8 +77,21 @@ impl Parser {
         Ok(Stmt::Expression(expr))
     }
 
-    fn if_statement(&mut self) -> Result<Stmt, ExitCode>{
-        todo!();
+    fn if_statement(&mut self) -> Result<Stmt, ExitCode> {
+        let condition = match self.parse_expr() {
+            Ok(expr) => Box::new(expr),
+            Err(code) => return Err(code),
+        };
+
+        let then_branch = match self.statement() {
+            Ok(block) => Box::new(block),
+            Err(code) => return Err(code),
+        };
+        
+        Ok(Stmt::If {
+            condition,
+            then_branch,
+        })
     }
 
     fn print_statement(&mut self) -> Result<Stmt, ExitCode> {
@@ -92,14 +105,14 @@ impl Parser {
         Ok(Stmt::Print(expr))
     }
 
-    fn parse_block(&mut self) -> Result<Vec<Stmt>, ExitCode> {
+    fn parse_block(&mut self) -> Result<Stmt, ExitCode> {
         let mut statements = Vec::new();
         while !self.check(&Token::RightBrace) && !self.is_at_end() {
             statements.push(self.parse_declaration()?);
         }
 
         self.consume(Token::RightBrace, "Expect '}' after block.")?;
-        Ok(statements)
+        Ok(Stmt::Block(statements))
     }
 
     // ────────────────
