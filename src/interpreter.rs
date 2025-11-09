@@ -137,13 +137,13 @@ impl Interpreter {
                     return self.execute(&else_branch);
                 }
             }
-            
+
             Stmt::While { condition, body } => {
                 let mut condition_value = match self.evaluate(condition) {
                     Ok(val) => val,
                     Err(code) => return code,
                 };
-                
+
                 while Self::is_truthy(&condition_value) {
                     self.execute(&body);
                     condition_value = match self.evaluate(condition) {

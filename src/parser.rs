@@ -67,6 +67,9 @@ impl Parser {
         if self.match_any(&[Token::While]) {
             return self.while_statement();
         }
+        if self.match_any(&[Token::For]) {
+            return self.for_statement();
+        }
         if self.match_any(&[Token::LeftBrace]) {
             return self.parse_block();
         }
@@ -116,6 +119,51 @@ impl Parser {
         };
 
         Ok(Stmt::While { condition, body })
+    }
+
+    fn for_statement(&mut self) -> Result<Stmt, ExitCode> {
+        self.consume(Token::LeftParen, "Expect '(' after 'for'.")?;
+
+        let initializer = if self.match_any(&[Token::Semicolon]) {
+            None
+        } else if self.match_any(&[Token::Var]) {
+            Some(self.var_declaration()?)
+        } else {
+            Some(Stmt::Expression(self.parse_expr()?))
+        };
+
+        let condition = if !matches!(self.peek(), Some(Token::Semicolon)) {
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+        self.consume(Token::Semicolon, "Expect ';' after loop condition.")?;
+
+        let increment = if !matches!(self.peek(), Some(Token::RightParen)) {
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+        self.consume(Token::RightParen, "Expect ')' after for clauses.")?;
+
+        let mut body = self.statement()?;
+        if let Some(inc) = increment {
+            body = Stmt::Block(vec![body, Stmt::Expression(inc)]);
+        }
+
+        // Default condition to true if missing
+        let condition = condition.unwrap_or(Expr::Literal(LiteralValue::Bool(true)));
+        
+        body = Stmt::While {
+            condition: Box::new(condition),
+            body: Box::new(body),
+        };
+
+        if let Some(init) = initializer {
+            body = Stmt::Block(vec![init, body]);
+        }
+
+        Ok(body)
     }
 
     fn print_statement(&mut self) -> Result<Stmt, ExitCode> {
