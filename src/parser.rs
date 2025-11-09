@@ -165,7 +165,7 @@ impl Parser {
         self.fold_left(
             Self::parse_equality,
             &[Token::And],
-            |left, operator, right| Expr::Binary {
+            |left, operator, right| Expr::Logical {
                 left,
                 operator,
                 right,
