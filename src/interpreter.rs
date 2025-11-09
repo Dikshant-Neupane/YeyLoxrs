@@ -4,15 +4,84 @@ use crate::tokenizer::Token;
 use crate::ExitCode;
 use std::collections::HashMap;
 
+#[derive(Clone)]
+pub struct Environment {
+    values: HashMap<String, LiteralValue>,
+    enclosing: Option<Box<Environment>>,
+}
+
+impl Environment {
+    pub fn new() -> Self {
+        Self {
+            values: HashMap::new(),
+            enclosing: None,
+        }
+    }
+
+    /// Create a new nested environment (child scope)
+    pub fn new_enclosed(enclosing: Environment) -> Self {
+        Self {
+            values: HashMap::new(),
+            enclosing: Some(Box::new(enclosing)),
+        }
+    }
+
+    /// Define or redeclare a variable in the *current* scope
+    pub fn define(&mut self, name: String, value: LiteralValue) {
+        self.values.insert(name, value);
+    }
+
+    /// Look up a variable (search up the chain)
+    pub fn get(&self, name: String) -> Result<LiteralValue, ExitCode> {
+        if let Some(val) = self.values.get(&name) {
+            return Ok(val.clone());
+        }
+
+        if let Some(ref parent) = self.enclosing {
+            return parent.get(name);
+        }
+
+        eprintln!("Undefined variable '{}'.", name);
+        Err(ExitCode::RuntimeError)
+    }
+
+    /// Assign a variable, searching outward
+    pub fn assign(&mut self, name: String, value: LiteralValue) -> Result<LiteralValue, ExitCode> {
+        if self.values.contains_key(&name) {
+            self.values.insert(name.to_string(), value.clone());
+            return Ok(value);
+        }
+
+        if let Some(ref mut parent) = self.enclosing {
+            return parent.assign(name, value);
+        }
+
+        eprintln!("Undefined variable '{}'.", name);
+        Err(ExitCode::RuntimeError)
+    }
+}
+
 pub struct Interpreter {
-    env: HashMap<String, LiteralValue>,
+    env: Environment,
 }
 
 impl Interpreter {
     pub fn new() -> Self {
         Interpreter {
-            env: HashMap::new(),
+            env: Environment::new(),
         }
+    }
+
+    fn execute_block(&mut self, statements: &Vec<Stmt>, new_env: Environment) -> ExitCode {
+        let previous = std::mem::replace(&mut self.env, new_env);
+        for stmt in statements {
+            if let ExitCode::RuntimeError = self.execute(stmt) {
+                self.env = previous;
+                return ExitCode::RuntimeError;
+            }
+        }
+        self.env = previous;
+        ExitCode::Success
     }
 
     pub fn execute(&mut self, stmt: &Stmt) -> ExitCode {
@@ -35,10 +104,13 @@ impl Interpreter {
                     None => LiteralValue::Nil,
                 };
 
-                self.env.insert(name.to_string(), value);
+                self.env.define(name.to_string(), value);
             }
 
-            _ => todo!("Other statements not implemented yet"),
+            Stmt::Block(stmts) => {
+                let new_env = Environment::new_enclosed(self.env.clone());
+                return self.execute_block(stmts, new_env);
+            }
         }
         ExitCode::Success
     }
@@ -47,19 +119,11 @@ impl Interpreter {
         match expr {
             Expr::Literal(val) => Ok(val.clone()),
 
-            Expr::Variable(name) => {
-                if let Some(val) = self.env.get(name) {
-                    return Ok(val.clone());
-                }
-
-                eprintln!("Variable '{}' declared without variable", name);
-                Err(ExitCode::RuntimeError)
-            }
+            Expr::Variable(name) => self.env.get(name.clone()),
 
             Expr::Assign(name, expr) => {
                 let value = self.evaluate(expr)?;
-                self.env.insert(name.clone(), value.clone());
-                Ok(value)
+                self.env.assign(name.clone(), value.clone())
             }
 
             Expr::Grouping(expr) => self.evaluate(expr),
