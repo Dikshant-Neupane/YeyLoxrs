@@ -2,58 +2,60 @@ use crate::parser::{Expr, LiteralValue};
 use crate::stmt::Stmt;
 use crate::tokenizer::Token;
 use crate::ExitCode;
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 #[derive(Clone)]
 pub struct Environment {
     values: HashMap<String, LiteralValue>,
-    enclosing: Option<Box<Environment>>,
+    enclosing: Option<Rc<RefCell<Environment>>>,
 }
 
 impl Environment {
-    pub fn new() -> Self {
-        Self {
+    pub fn new() -> Rc<RefCell<Self>> {
+        Rc::new(RefCell::new(Self {
             values: HashMap::new(),
             enclosing: None,
-        }
+        }))
     }
 
-    /// Create a new nested environment (child scope)
-    pub fn new_enclosed(enclosing: Environment) -> Self {
-        Self {
+    /// Create a new child scope enclosed by `enclosing`.
+    pub fn enclosed(enclosing: Rc<RefCell<Environment>>) -> Rc<RefCell<Self>> {
+        Rc::new(RefCell::new(Self {
             values: HashMap::new(),
-            enclosing: Some(Box::new(enclosing)),
-        }
+            enclosing: Some(enclosing),
+        }))
     }
 
-    /// Define or redeclare a variable in the *current* scope
-    pub fn define(&mut self, name: String, value: LiteralValue) {
-        self.values.insert(name, value);
+    /// Define a variable in the current scope.
+    pub fn define(&mut self, name: impl Into<String>, value: LiteralValue) {
+        self.values.insert(name.into(), value);
     }
 
-    /// Look up a variable (search up the chain)
-    pub fn get(&self, name: String) -> Result<LiteralValue, ExitCode> {
-        if let Some(val) = self.values.get(&name) {
+    /// Look up a variable, searching outward through enclosing scopes.
+    pub fn get(&self, name: &str) -> Result<LiteralValue, ExitCode> {
+        if let Some(val) = self.values.get(name) {
             return Ok(val.clone());
         }
 
         if let Some(ref parent) = self.enclosing {
-            return parent.get(name);
+            return parent.borrow().get(name);
         }
 
         eprintln!("Undefined variable '{}'.", name);
         Err(ExitCode::RuntimeError)
     }
 
-    /// Assign a variable, searching outward
-    pub fn assign(&mut self, name: String, value: LiteralValue) -> Result<LiteralValue, ExitCode> {
-        if self.values.contains_key(&name) {
+    /// Assign a value to an existing variable, searching outward.
+    pub fn assign(&mut self, name: &str, value: LiteralValue) -> Result<LiteralValue, ExitCode> {
+        if self.values.contains_key(name) {
             self.values.insert(name.to_string(), value.clone());
             return Ok(value);
         }
 
-        if let Some(ref mut parent) = self.enclosing {
-            return parent.assign(name, value);
+        if let Some(ref parent) = self.enclosing {
+            return parent.borrow_mut().assign(name, value);
         }
 
         eprintln!("Undefined variable '{}'.", name);
@@ -62,24 +64,32 @@ impl Environment {
 }
 
 pub struct Interpreter {
-    env: Environment,
+    env: Rc<RefCell<Environment>>,
 }
 
 impl Interpreter {
     pub fn new() -> Self {
-        Interpreter {
+        Self {
             env: Environment::new(),
         }
     }
 
-    fn execute_block(&mut self, statements: &Vec<Stmt>, new_env: Environment) -> ExitCode {
-        let previous = std::mem::replace(&mut self.env, new_env);
+    /// Execute a list of statements in a new local environment scope.
+    pub fn execute_block(
+        &mut self,
+        statements: &[Stmt],
+        new_env: Rc<RefCell<Environment>>,
+    ) -> ExitCode {
+        let previous = Rc::clone(&self.env);
+        self.env = new_env;
+
         for stmt in statements {
             if let ExitCode::RuntimeError = self.execute(stmt) {
                 self.env = previous;
                 return ExitCode::RuntimeError;
             }
         }
+
         self.env = previous;
         ExitCode::Success
     }
@@ -90,11 +100,13 @@ impl Interpreter {
                 Ok(val) => println!("{:#}", val),
                 Err(code) => return code,
             },
+
             Stmt::Expression(expr) => {
                 if let Err(code) = self.evaluate(expr) {
                     return code;
                 }
             }
+
             Stmt::Var { name, initializer } => {
                 let value = match initializer {
                     Some(expr) => match self.evaluate(expr) {
@@ -103,15 +115,15 @@ impl Interpreter {
                     },
                     None => LiteralValue::Nil,
                 };
-
-                self.env.define(name.to_string(), value);
+                self.env.borrow_mut().define(name, value);
             }
 
             Stmt::Block(stmts) => {
-                let new_env = Environment::new_enclosed(self.env.clone());
+                let new_env = Environment::enclosed(Rc::clone(&self.env));
                 return self.execute_block(stmts, new_env);
             }
         }
+
         ExitCode::Success
     }
 
@@ -119,11 +131,11 @@ impl Interpreter {
         match expr {
             Expr::Literal(val) => Ok(val.clone()),
 
-            Expr::Variable(name) => self.env.get(name.clone()),
+            Expr::Variable(name) => self.env.borrow().get(name),
 
             Expr::Assign(name, expr) => {
                 let value = self.evaluate(expr)?;
-                self.env.assign(name.clone(), value.clone())
+                self.env.borrow_mut().assign(name, value.clone())
             }
 
             Expr::Grouping(expr) => self.evaluate(expr),
@@ -138,10 +150,7 @@ impl Interpreter {
                             Err(ExitCode::RuntimeError)
                         }
                     },
-                    Token::Bang => {
-                        let is_truthy = !Self::is_truthy(&right_val);
-                        Ok(LiteralValue::Bool(is_truthy))
-                    }
+                    Token::Bang => Ok(LiteralValue::Bool(!Self::is_truthy(&right_val))),
                     _ => unreachable!("Unexpected unary operator: {:?}", operator),
                 }
             }
@@ -190,11 +199,12 @@ impl Interpreter {
     where
         F: Fn(f64, f64) -> f64,
     {
-        if let (LiteralValue::Number(x), LiteralValue::Number(y)) = (a, b) {
-            Ok(LiteralValue::Number(f(x, y)))
-        } else {
-            eprintln!("Operands must be numbers");
-            Err(ExitCode::RuntimeError)
+        match (a, b) {
+            (LiteralValue::Number(x), LiteralValue::Number(y)) => Ok(LiteralValue::Number(f(x, y))),
+            _ => {
+                eprintln!("Operands must be numbers.");
+                Err(ExitCode::RuntimeError)
+            }
         }
     }
 
@@ -202,11 +212,12 @@ impl Interpreter {
     where
         F: Fn(f64, f64) -> bool,
     {
-        if let (LiteralValue::Number(x), LiteralValue::Number(y)) = (a, b) {
-            Ok(LiteralValue::Bool(f(x, y)))
-        } else {
-            eprintln!("Operands must be numbers for comparison");
-            Err(ExitCode::RuntimeError)
+        match (a, b) {
+            (LiteralValue::Number(x), LiteralValue::Number(y)) => Ok(LiteralValue::Bool(f(x, y))),
+            _ => {
+                eprintln!("Operands must be numbers for comparison.");
+                Err(ExitCode::RuntimeError)
+            }
         }
     }
 
@@ -215,7 +226,7 @@ impl Interpreter {
             (LiteralValue::Number(x), LiteralValue::Number(y)) => Ok(LiteralValue::Number(x + y)),
             (LiteralValue::String(x), LiteralValue::String(y)) => Ok(LiteralValue::String(x + &y)),
             _ => {
-                eprintln!("Operands must be two numbers or two strings");
+                eprintln!("Operands must be two numbers or two strings.");
                 Err(ExitCode::RuntimeError)
             }
         }
