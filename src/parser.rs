@@ -129,7 +129,9 @@ impl Parser {
         } else if self.match_any(&[Token::Var]) {
             Some(self.var_declaration()?)
         } else {
-            Some(Stmt::Expression(self.parse_expr()?))
+            let expr = self.parse_expr()?;
+            self.consume(Token::Semicolon, "Expect ';' after initializer.")?;
+            Some(Stmt::Expression(expr))
         };
 
         let condition = if !matches!(self.peek(), Some(Token::Semicolon)) {
@@ -153,7 +155,7 @@ impl Parser {
 
         // Default condition to true if missing
         let condition = condition.unwrap_or(Expr::Literal(LiteralValue::Bool(true)));
-        
+
         body = Stmt::While {
             condition: Box::new(condition),
             body: Box::new(body),
