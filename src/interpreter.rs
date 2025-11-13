@@ -4,6 +4,7 @@ use crate::ExitCode;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use crate::natives::ClockFn;
 
 #[derive(Clone)]
 pub struct Environment {
@@ -68,9 +69,9 @@ pub struct Interpreter {
 
 impl Interpreter {
     pub fn new() -> Self {
-        Self {
-            env: Environment::new(),
-        }
+        let env = Environment::new();
+        env.borrow_mut().define("clock", LiteralValue::Callable(Rc::new(ClockFn)));
+        Self { env }
     }
 
     /// Execute a list of statements in a new local environment scope.
@@ -238,6 +239,25 @@ impl Interpreter {
                     }
 
                     _ => panic!("Unsupported binary operator {:?}", operator),
+                }
+            }
+
+            Expr::Call { callee, arguments } => {
+                let callee_val = self.evaluate(callee)?;
+                let mut args = Vec::new();
+                for arg in arguments {
+                    args.push(self.evaluate(arg)?);
+                }
+
+                if let LiteralValue::Callable(f) = callee_val {
+                    if args.len() != f.arity() {
+                        eprintln!("Expected {} arguments but got {}.", f.arity(), args.len());
+                        return Err(ExitCode::RuntimeError);
+                    }
+                    f.call(self, args)
+                } else {
+                    eprintln!("Can only call functions and classes.");
+                    Err(ExitCode::RuntimeError)
                 }
             }
         }

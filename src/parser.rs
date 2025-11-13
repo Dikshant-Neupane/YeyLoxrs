@@ -1,9 +1,6 @@
 use crate::ast::{Expr, LiteralValue, Stmt};
 use crate::tokenizer::Token;
 use crate::ExitCode;
-// ────────────────
-// Parser
-// ────────────────
 
 pub struct Parser {
     tokens: Vec<Token>,
@@ -301,7 +298,41 @@ impl Parser {
                 right: Box::new(right),
             });
         }
-        self.parse_primary()
+        self.parse_call()
+    }
+
+    fn parse_call(&mut self) -> Result<Expr, ExitCode> {
+        let mut expr = self.parse_primary()?;
+
+        loop {
+            if self.match_any(&[Token::LeftParen]) {
+                expr = self.finish_call(expr)?;
+            } else {
+                break;
+            }
+        }
+
+        Ok(expr)
+    }
+
+    fn finish_call(&mut self, callee: Expr) -> Result<Expr, ExitCode> {
+        let mut arguments = Vec::new();
+
+        if !self.check(&Token::RightParen) {
+            loop {
+                arguments.push(self.parse_expr()?);
+                if !self.match_any(&[Token::Comma]) {
+                    break;
+                }
+            }
+        }
+
+        self.consume(Token::RightParen, "Expect ')' after arguments.")?;
+
+        Ok(Expr::Call {
+            callee: Box::new(callee),
+            arguments,
+        })
     }
 
     fn parse_primary(&mut self) -> Result<Expr, ExitCode> {

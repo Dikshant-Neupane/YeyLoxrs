@@ -2,6 +2,7 @@ mod ast;
 mod interpreter;
 mod parser;
 mod tokenizer;
+mod natives;
 
 use crate::interpreter::Interpreter;
 use crate::parser::Parser;

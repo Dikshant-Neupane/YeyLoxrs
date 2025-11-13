@@ -1,11 +1,24 @@
+use crate::interpreter::Interpreter;
 use crate::tokenizer::Token;
-use std::fmt;
+use crate::ExitCode;
+use std::rc::Rc;
+use std::{fmt, ptr};
+
+pub trait Callable {
+    fn arity(&self) -> usize;
+    fn call(
+        &self,
+        interpreter: &mut Interpreter,
+        args: Vec<LiteralValue>,
+    ) -> Result<LiteralValue, ExitCode>;
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum LiteralValue {
     Number(f64),
     String(String),
     Bool(bool),
+    Callable(Rc<dyn Callable>),
     Nil,
 }
 
@@ -28,6 +41,10 @@ pub enum Expr {
     Unary {
         operator: Token,
         right: Box<Expr>,
+    },
+    Call {
+        callee: Box<Expr>,
+        arguments: Vec<Expr>,
     },
 }
 
@@ -67,8 +84,23 @@ impl fmt::Display for LiteralValue {
                 }
             }
             LiteralValue::String(s) => write!(f, "{}", s),
+            LiteralValue::Callable(callable) => write!(f, "func ({})", callable.arity()),
             LiteralValue::Nil => write!(f, "nil"),
         }
+    }
+}
+
+impl fmt::Debug for dyn Callable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "func ({})", self.arity())
+    }
+}
+
+impl PartialEq for dyn Callable {
+    fn eq(&self, other: &Self) -> bool {
+        // functions are never equal - false
+        // pointing to same object
+        ptr::eq(self, other)
     }
 }
 
@@ -91,6 +123,18 @@ impl fmt::Display for Expr {
                 right,
             } => {
                 write!(f, "({} {} {})", operator.to_string(), left, right)
+            }
+            Expr::Call { callee, arguments } => {
+                write!(
+                    f,
+                    "(call {} ({}))",
+                    callee.to_string(),
+                    arguments
+                        .iter()
+                        .map(|it| it.to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
             }
         }
     }
