@@ -1,10 +1,11 @@
-use crate::interpreter::Interpreter;
-use crate::tokenizer::Token;
 use crate::ExitCode;
+use crate::interpreter::{Environment, Interpreter};
+use crate::tokenizer::Token;
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::{fmt, ptr};
 
-pub trait Callable {
+pub trait LoxCallable {
     fn arity(&self) -> usize;
     fn call(
         &self,
@@ -13,12 +14,45 @@ pub trait Callable {
     ) -> Result<LiteralValue, ExitCode>;
 }
 
+pub struct LoxFunction {
+    pub name: String,
+    pub params: Vec<String>,
+    pub body: Vec<Stmt>,
+    pub closure: Rc<RefCell<Environment>>,
+}
+
+impl LoxCallable for LoxFunction {
+    fn arity(&self) -> usize {
+        self.params.len()
+    }
+
+    fn call(
+        &self,
+        interpreter: &mut Interpreter,
+        args: Vec<LiteralValue>,
+    ) -> Result<LiteralValue, ExitCode> {
+        // Create a new environment enclosed by the closure
+        let env = Environment::enclosed(self.closure.clone());
+
+        // Bind parameters
+        for (param, arg) in self.params.iter().zip(args.into_iter()) {
+            env.borrow_mut().define(param, arg);
+        }
+
+        // Execute function body
+        match interpreter.execute_block(&self.body, env) {
+            ExitCode::Success => Ok(LiteralValue::Nil),
+            err => Err(err),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum LiteralValue {
     Number(f64),
     String(String),
     Bool(bool),
-    Callable(Rc<dyn Callable>),
+    Callable(Rc<dyn LoxCallable>),
     Nil,
 }
 
@@ -66,6 +100,11 @@ pub enum Stmt {
         condition: Box<Expr>,
         body: Box<Stmt>,
     },
+    Function {
+        name: String,
+        params: Vec<String>,
+        body: Vec<Stmt>,
+    },
 }
 
 // ────────────────
@@ -90,13 +129,13 @@ impl fmt::Display for LiteralValue {
     }
 }
 
-impl fmt::Debug for dyn Callable {
+impl fmt::Debug for dyn LoxCallable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "func ({})", self.arity())
     }
 }
 
-impl PartialEq for dyn Callable {
+impl PartialEq for dyn LoxCallable {
     fn eq(&self, other: &Self) -> bool {
         // functions are never equal - false
         // pointing to same object

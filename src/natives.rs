@@ -1,10 +1,10 @@
-use crate::ast::{Callable, LiteralValue};
+use crate::ast::{LoxCallable, LiteralValue};
 use crate::interpreter::Interpreter;
 use crate::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct ClockFn;
-impl Callable for ClockFn {
+impl LoxCallable for ClockFn {
     fn arity(&self) -> usize {
         0
     }

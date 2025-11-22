@@ -1,10 +1,10 @@
-use crate::ast::{Expr, LiteralValue, Stmt};
-use crate::tokenizer::Token;
 use crate::ExitCode;
+use crate::ast::{Expr, LiteralValue, LoxFunction, Stmt};
+use crate::natives::ClockFn;
+use crate::tokenizer::Token;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use crate::natives::ClockFn;
 
 #[derive(Clone)]
 pub struct Environment {
@@ -70,7 +70,8 @@ pub struct Interpreter {
 impl Interpreter {
     pub fn new() -> Self {
         let env = Environment::new();
-        env.borrow_mut().define("clock", LiteralValue::Callable(Rc::new(ClockFn)));
+        env.borrow_mut()
+            .define("clock", LiteralValue::Callable(Rc::new(ClockFn)));
         Self { env }
     }
 
@@ -153,6 +154,19 @@ impl Interpreter {
                     };
                 }
             }
+
+            Stmt::Function { name, params, body } => {
+                let function = LoxFunction {
+                    name: name.clone(),
+                    params: params.clone(),
+                    body: body.clone(),
+                    closure: self.env.clone(),
+                };
+
+                self.env
+                    .borrow_mut()
+                    .define(name.clone(), LiteralValue::Callable(Rc::new(function)));
+            }
         }
 
         ExitCode::Success
@@ -162,7 +176,14 @@ impl Interpreter {
         match expr {
             Expr::Literal(val) => Ok(val.clone()),
 
-            Expr::Variable(name) => self.env.borrow().get(name),
+            Expr::Variable(name) => {
+                let result = self.env.borrow().get(name);
+                if let Ok(LiteralValue::Callable(_)) = result {
+                    return Ok(LiteralValue::String(format!("<fn {}>", name)));
+                }
+
+                result
+            }
 
             Expr::Assign(name, expr) => {
                 let value = self.evaluate(expr)?;

@@ -27,6 +27,8 @@ impl Parser {
     fn parse_declaration(&mut self) -> Result<Stmt, ExitCode> {
         if self.match_any(&[Token::Var]) {
             self.var_declaration()
+        } else if self.match_any(&[Token::Fun]) {
+            self.fun_declaration()
         } else {
             self.statement()
         }
@@ -51,6 +53,59 @@ impl Parser {
 
         self.consume(Token::Semicolon, "Expect ';' after variable declaration.")?;
         Ok(Stmt::Var { name, initializer })
+    }
+    
+    fn fun_declaration(&mut self) -> Result<Stmt, ExitCode>  {
+        // Fun Name
+        let identifier = self.advance().ok_or_else(|| {
+            eprintln!("Expect function name after 'fun'.");
+            ExitCode::SyntaxError
+        })?;
+        
+        let Token::Identifier(name) = identifier else {
+            eprintln!("Expect function name after 'fun'.");
+            return Err(ExitCode::SyntaxError)
+        };
+        
+        // Parameters
+        let mut params = Vec::new();
+        if self.match_any(&[Token::LeftParen]) {
+            while !self.check(&Token::RightParen) {
+                let identifier = self.advance().ok_or_else(|| {
+                    eprintln!("Expect variable/parameter name after 'func'.");
+                    ExitCode::SyntaxError
+                })?;
+                
+                let Token::Identifier(name) = identifier else {
+                    eprintln!("Expect variable/parameter name after 'func'.");
+                    return Err(ExitCode::SyntaxError)
+                };
+                
+                params.push(name);
+                
+                if self.match_any(&[Token::Comma]) {
+                    // Comma Consumed 
+                    // Maybe do something here
+                }
+            }
+        }
+
+        self.consume(Token::RightParen, "Expect ')' after arguments.")?;
+
+        // Body
+        self.consume(Token::LeftBrace, "Expect '{' before function body.")?;
+        let mut body = Vec::new();
+        while !self.check(&Token::RightBrace) && !self.is_at_end() {
+            body.push(self.parse_declaration()?);
+        }
+
+        self.consume(Token::RightBrace, "Expect '}' after block.")?;
+        
+        Ok(Stmt::Function {
+            name,
+            params,
+            body,
+        })
     }
 
     // ────────────────
