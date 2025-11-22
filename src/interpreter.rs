@@ -1,7 +1,7 @@
-use crate::ExitCode;
 use crate::ast::{Expr, LiteralValue, LoxFunction, Stmt};
 use crate::natives::ClockFn;
 use crate::tokenizer::Token;
+use crate::ExitCode;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -178,9 +178,9 @@ impl Interpreter {
 
             Expr::Variable(name) => {
                 let result = self.env.borrow().get(name);
-                if let Ok(LiteralValue::Callable(_)) = result {
-                    return Ok(LiteralValue::String(format!("<fn {}>", name)));
-                }
+                // if let Ok(LiteralValue::Callable(_)) = result {
+                //     return Ok(LiteralValue::String(format!("<fn {}>", name)));
+                // }
 
                 result
             }

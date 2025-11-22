@@ -1,11 +1,13 @@
-use crate::ExitCode;
 use crate::interpreter::{Environment, Interpreter};
 use crate::tokenizer::Token;
+use crate::ExitCode;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::{fmt, ptr};
 
 pub trait LoxCallable {
+    fn name(&self) -> String;
+
     fn arity(&self) -> usize;
     fn call(
         &self,
@@ -22,6 +24,10 @@ pub struct LoxFunction {
 }
 
 impl LoxCallable for LoxFunction {
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+
     fn arity(&self) -> usize {
         self.params.len()
     }
@@ -123,7 +129,7 @@ impl fmt::Display for LiteralValue {
                 }
             }
             LiteralValue::String(s) => write!(f, "{}", s),
-            LiteralValue::Callable(callable) => write!(f, "func ({})", callable.arity()),
+            LiteralValue::Callable(callable) => write!(f, "<fn {}>", callable.name()),
             LiteralValue::Nil => write!(f, "nil"),
         }
     }
