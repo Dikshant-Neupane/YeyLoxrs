@@ -76,35 +76,46 @@ impl Interpreter {
     }
 
     /// Execute a list of statements in a new local environment scope.
+    /// And return
     pub fn execute_block(
         &mut self,
         statements: &[Stmt],
         new_env: Rc<RefCell<Environment>>,
-    ) -> ExitCode {
-        let previous = Rc::clone(&self.env);
+    ) -> Result<LiteralValue, ExitCode> {
+        let previous = self.env.clone();
         self.env = new_env;
 
         for stmt in statements {
-            if let ExitCode::RuntimeError = self.execute(stmt) {
-                self.env = previous;
-                return ExitCode::RuntimeError;
+            match self.execute(stmt) {
+                Ok(val) => {
+                    // if it's a return, bubble immediately
+                    return Ok(val);
+                }
+                Err(ExitCode::Success) => {
+                    // normal statement: continue
+                }
+                Err(e) => {
+                    // runtime/syntax/other errors
+                    self.env = previous;
+                    return Err(e);
+                }
             }
         }
 
         self.env = previous;
-        ExitCode::Success
+        Ok(LiteralValue::Nil)
     }
 
-    pub fn execute(&mut self, stmt: &Stmt) -> ExitCode {
+    pub fn execute(&mut self, stmt: &Stmt) -> Result<LiteralValue, ExitCode> {
         match stmt {
             Stmt::Print(expr) => match self.evaluate(expr) {
                 Ok(val) => println!("{:#}", val),
-                Err(code) => return code,
+                Err(code) => return Err(code),
             },
 
             Stmt::Expression(expr) => {
                 if let Err(code) = self.evaluate(expr) {
-                    return code;
+                    return Err(code);
                 }
             }
 
@@ -112,7 +123,7 @@ impl Interpreter {
                 let value = match initializer {
                     Some(expr) => match self.evaluate(expr) {
                         Ok(v) => v,
-                        Err(code) => return code,
+                        Err(code) => return Err(code),
                     },
                     None => LiteralValue::Nil,
                 };
@@ -131,7 +142,7 @@ impl Interpreter {
             } => {
                 let condition_value = match self.evaluate(condition) {
                     Ok(val) => val,
-                    Err(code) => return code,
+                    Err(code) => return Err(code),
                 };
                 if Self::is_truthy(&condition_value) {
                     return self.execute(&then_branch);
@@ -143,14 +154,18 @@ impl Interpreter {
             Stmt::While { condition, body } => {
                 let mut condition_value = match self.evaluate(condition) {
                     Ok(val) => val,
-                    Err(code) => return code,
+                    Err(code) => return Err(code),
                 };
 
                 while Self::is_truthy(&condition_value) {
-                    self.execute(&body);
+                    match self.execute(&body) {
+                        Ok(_) => {}
+                        Err(ExitCode::Success) => {}
+                        Err(e) => return Err(e),
+                    };
                     condition_value = match self.evaluate(condition) {
                         Ok(val) => val,
-                        Err(code) => return code,
+                        Err(code) => return Err(code),
                     };
                 }
             }
@@ -167,9 +182,18 @@ impl Interpreter {
                     .borrow_mut()
                     .define(name.clone(), LiteralValue::Callable(Rc::new(function)));
             }
+
+            Stmt::Return(expr_opt) => {
+                let value = match expr_opt {
+                    Some(expr) => self.evaluate(expr)?,
+                    None => LiteralValue::Nil,
+                };
+
+                return Ok(value);
+            }
         }
 
-        ExitCode::Success
+        Err(ExitCode::Success)
     }
 
     pub fn evaluate(&mut self, expr: &Expr) -> Result<LiteralValue, ExitCode> {

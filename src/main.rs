@@ -1,8 +1,8 @@
 mod ast;
 mod interpreter;
+mod natives;
 mod parser;
 mod tokenizer;
-mod natives;
 
 use crate::interpreter::Interpreter;
 use crate::parser::Parser;
@@ -73,10 +73,11 @@ fn run(file_contents: &str) -> ExitCode {
 
     let mut interpreter = Interpreter::new();
     for stmt in statements {
-        let result = interpreter.execute(&stmt);
-        if result != ExitCode::Success {
-            return result;
-        }
+        match interpreter.execute(&stmt) {
+            Ok(_) => return ExitCode::Success, // Maybe do something with the literal value
+            Err(ExitCode::Success) => {}
+            Err(e) => return e,
+        };
     }
 
     ExitCode::Success

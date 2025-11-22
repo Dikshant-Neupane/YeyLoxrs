@@ -128,6 +128,9 @@ impl Parser {
         if self.match_any(&[Token::Print]) {
             return self.print_statement();
         }
+        if self.match_any(&[Token::Return]) {
+            return self.return_statement();
+        }
 
         // Default: expression statement
         let expr = self.parse_expr()?;
@@ -388,6 +391,17 @@ impl Parser {
             callee: Box::new(callee),
             arguments,
         })
+    }
+
+    fn return_statement(&mut self) -> Result<Stmt, ExitCode> {
+        let expr = if !self.check(&Token::Semicolon) {
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+
+        self.consume(Token::Semicolon, "Expect ';' after return value.")?;
+        Ok(Stmt::Return(expr))
     }
 
     fn parse_primary(&mut self) -> Result<Expr, ExitCode> {

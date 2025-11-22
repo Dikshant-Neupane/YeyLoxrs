@@ -47,8 +47,9 @@ impl LoxCallable for LoxFunction {
 
         // Execute function body
         match interpreter.execute_block(&self.body, env) {
-            ExitCode::Success => Ok(LiteralValue::Nil),
-            err => Err(err),
+            Ok(ret_val) => Ok(ret_val),
+            Err(ExitCode::Success) => Ok(LiteralValue::Nil),
+            Err(e) => Err(e),
         }
     }
 }
@@ -111,6 +112,7 @@ pub enum Stmt {
         params: Vec<String>,
         body: Vec<Stmt>,
     },
+    Return(Option<Expr>),
 }
 
 // ────────────────
