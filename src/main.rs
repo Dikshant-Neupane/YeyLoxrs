@@ -74,7 +74,7 @@ fn run(file_contents: &str) -> ExitCode {
     let mut interpreter = Interpreter::new();
     for stmt in statements {
         match interpreter.execute(&stmt) {
-            Ok(_) => return ExitCode::Success, // Maybe do something with the literal value
+            Ok(_) => return ExitCode::Success,
             Err(ExitCode::Success) => {}
             Err(e) => return e,
         };
