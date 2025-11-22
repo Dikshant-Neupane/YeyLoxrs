@@ -88,6 +88,7 @@ impl Interpreter {
         for stmt in statements {
             match self.execute(stmt) {
                 Ok(val) => {
+                    self.env = previous;
                     // if it's a return, bubble immediately
                     return Ok(val);
                 }
@@ -200,14 +201,7 @@ impl Interpreter {
         match expr {
             Expr::Literal(val) => Ok(val.clone()),
 
-            Expr::Variable(name) => {
-                let result = self.env.borrow().get(name);
-                // if let Ok(LiteralValue::Callable(_)) = result {
-                //     return Ok(LiteralValue::String(format!("<fn {}>", name)));
-                // }
-
-                result
-            }
+            Expr::Variable(name) => self.env.borrow().get(name),
 
             Expr::Assign(name, expr) => {
                 let value = self.evaluate(expr)?;
