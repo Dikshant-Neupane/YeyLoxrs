@@ -289,7 +289,11 @@ impl Interpreter {
                 if let LiteralValue::Callable(f) = callee_val {
                     if args.len() != f.arity() {
                         eprintln!("Expected {} arguments but got {}.", f.arity(), args.len());
-                        return Err(ExitCode::SyntaxError);
+                        return if args.len() == 0 {
+                            Err(ExitCode::SyntaxError)
+                        } else {
+                            Err(ExitCode::RuntimeError)
+                        };
                     }
                     f.call(self, args)
                 } else {
