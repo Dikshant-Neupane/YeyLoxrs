@@ -89,7 +89,6 @@ impl Interpreter {
             match self.execute(stmt) {
                 Ok(val) => {
                     self.env = previous;
-                    eprintln!("DEBUG execute_block: bubbling Ok({:?})", val);
                     return Ok(val);
                 }
                 Err(ExitCode::Success) => {
