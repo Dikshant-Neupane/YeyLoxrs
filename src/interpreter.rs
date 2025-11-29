@@ -89,14 +89,13 @@ impl Interpreter {
             match self.execute(stmt) {
                 Ok(val) => {
                     self.env = previous;
-                    // if it's a return, bubble immediately
+                    eprintln!("DEBUG execute_block: bubbling Ok({:?})", val);
                     return Ok(val);
                 }
                 Err(ExitCode::Success) => {
                     // normal statement: continue
                 }
                 Err(e) => {
-                    // runtime/syntax/other errors
                     self.env = previous;
                     return Err(e);
                 }
@@ -104,7 +103,7 @@ impl Interpreter {
         }
 
         self.env = previous;
-        Ok(LiteralValue::Nil)
+        Err(ExitCode::Success)
     }
 
     pub fn execute(&mut self, stmt: &Stmt) -> Result<LiteralValue, ExitCode> {
@@ -160,7 +159,7 @@ impl Interpreter {
 
                 while Self::is_truthy(&condition_value) {
                     match self.execute(&body) {
-                        Ok(_) => {}
+                        Ok(v) => return Ok(v),
                         Err(ExitCode::Success) => {}
                         Err(e) => return Err(e),
                     };

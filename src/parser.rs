@@ -54,19 +54,19 @@ impl Parser {
         self.consume(Token::Semicolon, "Expect ';' after variable declaration.")?;
         Ok(Stmt::Var { name, initializer })
     }
-    
-    fn fun_declaration(&mut self) -> Result<Stmt, ExitCode>  {
+
+    fn fun_declaration(&mut self) -> Result<Stmt, ExitCode> {
         // Fun Name
         let identifier = self.advance().ok_or_else(|| {
             eprintln!("Expect function name after 'fun'.");
             ExitCode::SyntaxError
         })?;
-        
+
         let Token::Identifier(name) = identifier else {
             eprintln!("Expect function name after 'fun'.");
-            return Err(ExitCode::SyntaxError)
+            return Err(ExitCode::SyntaxError);
         };
-        
+
         // Parameters
         let mut params = Vec::new();
         if self.match_any(&[Token::LeftParen]) {
@@ -75,16 +75,16 @@ impl Parser {
                     eprintln!("Expect variable/parameter name after 'func'.");
                     ExitCode::SyntaxError
                 })?;
-                
+
                 let Token::Identifier(name) = identifier else {
                     eprintln!("Expect variable/parameter name after 'func'.");
-                    return Err(ExitCode::SyntaxError)
+                    return Err(ExitCode::SyntaxError);
                 };
-                
+
                 params.push(name);
-                
+
                 if self.match_any(&[Token::Comma]) {
-                    // Comma Consumed 
+                    // Comma Consumed
                     // Maybe do something here
                 }
             }
@@ -100,12 +100,8 @@ impl Parser {
         }
 
         self.consume(Token::RightBrace, "Expect '}' after block.")?;
-        
-        Ok(Stmt::Function {
-            name,
-            params,
-            body,
-        })
+
+        Ok(Stmt::Function { name, params, body })
     }
 
     // ────────────────
@@ -189,14 +185,14 @@ impl Parser {
             Some(Stmt::Expression(expr))
         };
 
-        let condition = if !matches!(self.peek(), Some(Token::Semicolon)) {
+        let condition = if !self.check(&Token::Semicolon) {
             Some(self.parse_expr()?)
         } else {
             None
         };
         self.consume(Token::Semicolon, "Expect ';' after loop condition.")?;
 
-        let increment = if !matches!(self.peek(), Some(Token::RightParen)) {
+        let increment = if !self.check(&Token::RightParen) {
             Some(self.parse_expr()?)
         } else {
             None
@@ -208,7 +204,6 @@ impl Parser {
             body = Stmt::Block(vec![body, Stmt::Expression(inc)]);
         }
 
-        // Default condition to true if missing
         let condition = condition.unwrap_or(Expr::Literal(LiteralValue::Bool(true)));
 
         body = Stmt::While {
