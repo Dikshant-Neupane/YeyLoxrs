@@ -156,7 +156,9 @@ impl Instance {
         }
         // Then check class methods: bind method to this instance
         if let Some(method) = self.class.find_method(name) {
-            return Some(LiteralValue::Callable(method.bind(Rc::new(self.clone_for_binding()))));
+            return Some(LiteralValue::Callable(
+                method.bind(Rc::new(self.clone_for_binding())),
+            ));
         }
         None
     }
@@ -230,7 +232,13 @@ impl LoxCallable for BoundMethod {
         }
 
         match interpreter.execute_block(&self.method.body, env) {
-            Ok(v) => Ok(v),
+            Ok(v) => {
+                if self.name() == "init" && v != LiteralValue::Nil {
+                    eprintln!("Can't return a value from an initializer.");
+                    return Err(ExitCode::SyntaxError);
+                }
+                Ok(v)
+            }
             Err(ExitCode::Success) => Ok(LiteralValue::Instance(self.receiver.clone())),
             Err(e) => Err(e),
         }
