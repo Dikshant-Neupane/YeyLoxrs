@@ -10,7 +10,7 @@ impl LoxCallable for ClockFn {
     }
 
     fn call_type(&self) -> CallableType {
-        CallableType::Fun
+        CallableType::Native
     }
 
     fn arity(&self) -> usize {

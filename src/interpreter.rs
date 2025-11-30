@@ -179,14 +179,47 @@ impl Interpreter {
                 })),
             ),
 
-            Stmt::Class { name, methods } => {
-                self.env.borrow_mut().define(
-                    name.clone(),
-                    LiteralValue::Callable(Rc::new(LoxClass {
-                        name: name.clone(),
-                        // methods,
-                    })),
-                )
+            Stmt::Class {
+                name,
+                super_class: _super,
+                methods,
+            } => {
+                // Build methods map: convert each Stmt::Function -> Rc<LoxFunction>
+                let mut methods_map: HashMap<String, Rc<LoxFunction>> = HashMap::new();
+
+                for m in methods.iter() {
+                    if let Stmt::Function {
+                        name: method_name,
+                        params,
+                        body,
+                    } = m
+                    {
+                        let func = Rc::new(LoxFunction {
+                            name: method_name.clone(),
+                            params: params.clone(),
+                            body: body.clone(),
+                            closure: Rc::clone(&self.env),
+                        });
+                        methods_map.insert(method_name.clone(), func);
+                    } else {
+                        // skip or error if class contains non-method members
+                        eprintln!("Class body contains non-method declaration; skipping.");
+                    }
+                }
+
+                // Create the LoxClass and store it as a callable so existing printing works.
+                let class_rc = Rc::new(LoxClass {
+                    name: name.clone(),
+                    super_class: None, // wire up super later if you implement inheritance
+                    methods: methods_map,
+                });
+
+                // Coerce Rc<LoxClass> -> Rc<dyn LoxCallable> by cloning the Rc (unsized coercion)
+                let class_callable: Rc<dyn crate::ast::LoxCallable> = class_rc.clone();
+
+                self.env
+                    .borrow_mut()
+                    .define(name.clone(), LiteralValue::Callable(class_callable));
             }
 
             Stmt::Return(expr_opt) => {
@@ -308,6 +341,57 @@ impl Interpreter {
                     Err(ExitCode::RuntimeError)
                 }
             }
+
+            Expr::Get { object, property } => {
+                let obj_val = self.evaluate(object)?;
+                match obj_val {
+                    LiteralValue::Instance(inst_rc) => {
+                        if let Some(v) = inst_rc.fields.borrow().get(property).cloned() {
+                            Ok(v)
+                        } else {
+                            if let Some(method) = inst_rc.class.find_method(&property) {
+                                Ok(LiteralValue::Callable(method.bind(Rc::clone(&inst_rc))))
+                            } else {
+                                eprintln!("Undefined property '{}'.", property);
+                                Err(ExitCode::RuntimeError)
+                            }
+                        }
+                    }
+                    _ => {
+                        eprintln!("Only instances have properties.");
+                        Err(ExitCode::RuntimeError)
+                    }
+                }
+            }
+
+            Expr::Set {
+                object,
+                property,
+                value,
+            } => {
+                let obj_val = self.evaluate(object)?;
+                let val = self.evaluate(value)?;
+                match obj_val {
+                    LiteralValue::Instance(inst_rc) => {
+                        inst_rc
+                            .fields
+                            .borrow_mut()
+                            .insert(property.to_string(), val.clone());
+                        Ok(val)
+                    }
+                    _ => {
+                        eprintln!("Only instances have fields.");
+                        Err(ExitCode::RuntimeError)
+                    }
+                }
+            }
+
+            Expr::This => {
+                // 'this' should be stored in the current environment when a method is called (see BoundMethod::call)
+                self.env.borrow().get("this")
+            },
+
+            Expr::Super { .. } => todo!()
         }
     }
 

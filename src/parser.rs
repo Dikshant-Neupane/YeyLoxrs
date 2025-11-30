@@ -60,11 +60,11 @@ impl Parser {
     fn fun_declaration(&mut self) -> Result<Stmt, ExitCode> {
         // Fun Name
         let Token::Identifier(name) = self.advance().ok_or_else(|| {
-            eprintln!("Expect function name after 'fun'.");
+            eprintln!("Expect function/method name");
             ExitCode::SyntaxError
         })?
         else {
-            eprintln!("Expect function name (identifier) after 'fun'.");
+            eprintln!("Expect function/method name");
             return Err(ExitCode::SyntaxError);
         };
 
@@ -108,24 +108,29 @@ impl Parser {
     fn class_declaration(&mut self) -> Result<Stmt, ExitCode> {
         // Class Name
         let Token::Identifier(name) = self.advance().ok_or_else(|| {
-            eprintln!("Expect function name after 'fun'.");
+            eprintln!("Expect class name after 'class'.");
             ExitCode::SyntaxError
         })?
         else {
-            eprintln!("Expect function name (identifier) after 'fun'.");
+            eprintln!("Expect class name after 'class'.");
             return Err(ExitCode::SyntaxError);
         };
 
         // Body
         self.consume(Token::LeftBrace, "Expect '{' before class body.")?;
 
-        // Methods
+        // parse methods (zero or more)
+        let mut methods = Vec::new();
+        while !self.check(&Token::RightBrace) && !self.is_at_end() {
+            methods.push(self.fun_declaration()?);
+        }
 
         self.consume(Token::RightBrace, "Expect '}' after class body.")?;
 
         Ok(Stmt::Class {
             name,
-            methods: vec![],
+            super_class: None,
+            methods,
         })
     }
 
@@ -280,6 +285,11 @@ impl Parser {
 
             return match expr {
                 Expr::Variable(name) => Ok(Expr::Assign(name, Box::new(value))),
+                Expr::Get { object, property } => Ok(Expr::Set {
+                    object,
+                    property,
+                    value: Box::new(value),
+                }),
                 _ => {
                     eprintln!("Invalid assignment target.");
                     Err(ExitCode::SyntaxError)
@@ -385,6 +395,19 @@ impl Parser {
         loop {
             if self.match_any(&[Token::LeftParen]) {
                 expr = self.finish_call(expr)?;
+            } else if self.match_any(&[Token::Dot]) {
+                let Token::Identifier(name) = self.advance().ok_or_else(|| {
+                    eprintln!("Expect property name after '.'.");
+                    ExitCode::SyntaxError
+                })?
+                else {
+                    eprintln!("Expect property name after '.'.");
+                    return Err(ExitCode::SyntaxError);
+                };
+                expr = Expr::Get {
+                    object: Box::new(expr),
+                    property: name,
+                };
             } else {
                 break;
             }
@@ -434,6 +457,20 @@ impl Parser {
                 let expr = self.parse_expr()?;
                 self.consume(Token::RightParen, "Expect ')' after expression.")?;
                 Ok(Expr::Grouping(Box::new(expr)))
+            }
+            Some(Token::This) => Ok(Expr::This),
+            Some(Token::Super) => {
+                // expect .method
+                self.consume(Token::Dot, "Expect '.' after super.")?;
+                let Token::Identifier(method) = self.advance().ok_or_else(|| {
+                    eprintln!("Expect superclass method name after 'super.'.");
+                    ExitCode::SyntaxError
+                })?
+                else {
+                    eprintln!("Expect superclass method name after 'super.'.");
+                    return Err(ExitCode::SyntaxError);
+                };
+                Ok(Expr::Super { method })
             }
             Some(Token::Identifier(id)) => Ok(Expr::Variable(id)),
             _ => {
