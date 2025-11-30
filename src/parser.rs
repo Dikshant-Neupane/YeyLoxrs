@@ -29,6 +29,8 @@ impl Parser {
             self.var_declaration()
         } else if self.match_any(&[Token::Fun]) {
             self.fun_declaration()
+        } else if self.match_any(&[Token::Class]) {
+            self.class_declaration()
         } else {
             self.statement()
         }
@@ -57,13 +59,12 @@ impl Parser {
 
     fn fun_declaration(&mut self) -> Result<Stmt, ExitCode> {
         // Fun Name
-        let identifier = self.advance().ok_or_else(|| {
+        let Token::Identifier(name) = self.advance().ok_or_else(|| {
             eprintln!("Expect function name after 'fun'.");
             ExitCode::SyntaxError
-        })?;
-
-        let Token::Identifier(name) = identifier else {
-            eprintln!("Expect function name after 'fun'.");
+        })?
+        else {
+            eprintln!("Expect function name (identifier) after 'fun'.");
             return Err(ExitCode::SyntaxError);
         };
 
@@ -102,6 +103,30 @@ impl Parser {
         self.consume(Token::RightBrace, "Expect '}' after block.")?;
 
         Ok(Stmt::Function { name, params, body })
+    }
+
+    fn class_declaration(&mut self) -> Result<Stmt, ExitCode> {
+        // Class Name
+        let Token::Identifier(name) = self.advance().ok_or_else(|| {
+            eprintln!("Expect function name after 'fun'.");
+            ExitCode::SyntaxError
+        })?
+        else {
+            eprintln!("Expect function name (identifier) after 'fun'.");
+            return Err(ExitCode::SyntaxError);
+        };
+
+        // Body
+        self.consume(Token::LeftBrace, "Expect '{' before class body.")?;
+
+        // Methods
+
+        self.consume(Token::RightBrace, "Expect '}' after class body.")?;
+
+        Ok(Stmt::Class {
+            name,
+            methods: vec![],
+        })
     }
 
     // ────────────────

@@ -1,4 +1,4 @@
-use crate::ast::{Expr, LiteralValue, LoxFunction, Stmt};
+use crate::ast::{Expr, LiteralValue, LoxClass, LoxFunction, Stmt};
 use crate::natives::ClockFn;
 use crate::tokenizer::Token;
 use crate::ExitCode;
@@ -169,17 +169,24 @@ impl Interpreter {
                 }
             }
 
-            Stmt::Function { name, params, body } => {
-                let function = LoxFunction {
+            Stmt::Function { name, params, body } => self.env.borrow_mut().define(
+                name.clone(),
+                LiteralValue::Callable(Rc::new(LoxFunction {
                     name: name.clone(),
                     params: params.clone(),
                     body: body.clone(),
                     closure: self.env.clone(),
-                };
+                })),
+            ),
 
-                self.env
-                    .borrow_mut()
-                    .define(name.clone(), LiteralValue::Callable(Rc::new(function)));
+            Stmt::Class { name, methods } => {
+                self.env.borrow_mut().define(
+                    name.clone(),
+                    LiteralValue::Callable(Rc::new(LoxClass {
+                        name: name.clone(),
+                        // methods,
+                    })),
+                )
             }
 
             Stmt::Return(expr_opt) => {

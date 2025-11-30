@@ -5,15 +5,49 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::{fmt, ptr};
 
+#[derive(PartialEq)]
+pub enum CallableType {
+    Fun,
+    Class,
+}
+
 pub trait LoxCallable {
     fn name(&self) -> String;
-
+    fn call_type(&self) -> CallableType;
     fn arity(&self) -> usize;
     fn call(
         &self,
         interpreter: &mut Interpreter,
         args: Vec<LiteralValue>,
     ) -> Result<LiteralValue, ExitCode>;
+}
+
+pub struct LoxClass {
+    pub name: String,
+    // super class
+    // pub methods: Vec<LoxFunction>,
+}
+
+impl LoxCallable for LoxClass {
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+
+    fn call_type(&self) -> CallableType {
+        CallableType::Class
+    }
+
+    fn arity(&self) -> usize {
+        0
+    }
+
+    fn call(
+        &self,
+        interpreter: &mut Interpreter,
+        args: Vec<LiteralValue>,
+    ) -> Result<LiteralValue, ExitCode> {
+        todo!()
+    }
 }
 
 pub struct LoxFunction {
@@ -26,6 +60,10 @@ pub struct LoxFunction {
 impl LoxCallable for LoxFunction {
     fn name(&self) -> String {
         self.name.clone()
+    }
+
+    fn call_type(&self) -> CallableType {
+        CallableType::Fun
     }
 
     fn arity(&self) -> usize {
@@ -112,6 +150,11 @@ pub enum Stmt {
         params: Vec<String>,
         body: Vec<Stmt>,
     },
+    Class {
+        name: String,
+        // superclass: Option<Box<Expr>>,
+        methods: Vec<Stmt>,
+    },
     Return(Option<Expr>),
 }
 
@@ -131,7 +174,13 @@ impl fmt::Display for LiteralValue {
                 }
             }
             LiteralValue::String(s) => write!(f, "{}", s),
-            LiteralValue::Callable(callable) => write!(f, "<fn {}>", callable.name()),
+            LiteralValue::Callable(callable) => {
+                if callable.call_type() == CallableType::Class {
+                    write!(f, "{}", callable.name())
+                } else {
+                    write!(f, "<fn {}>", callable.name())
+                }
+            }
             LiteralValue::Nil => write!(f, "nil"),
         }
     }
