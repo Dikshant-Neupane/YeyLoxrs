@@ -1,4 +1,4 @@
-use crate::ast::{Expr, LiteralValue, LoxClass, LoxFunction, Stmt};
+use crate::ast::{Expr, LiteralValue, LoxCallable, LoxClass, LoxFunction, Stmt};
 use crate::natives::ClockFn;
 use crate::tokenizer::Token;
 use crate::ExitCode;
@@ -215,7 +215,7 @@ impl Interpreter {
                 });
 
                 // Coerce Rc<LoxClass> -> Rc<dyn LoxCallable> by cloning the Rc (unsized coercion)
-                let class_callable: Rc<dyn crate::ast::LoxCallable> = class_rc.clone();
+                let class_callable: Rc<dyn LoxCallable> = class_rc.clone();
 
                 self.env
                     .borrow_mut()
@@ -383,12 +383,9 @@ impl Interpreter {
                 }
             }
 
-            Expr::This => {
-                // 'this' should be stored in the current environment when a method is called (see BoundMethod::call)
-                self.env.borrow().get("this").or_else(|_| {
-                    return Err(ExitCode::SyntaxError);
-                })
-            }
+            Expr::This => self.env.borrow().get("this").or_else(|_| {
+                return Err(ExitCode::SyntaxError);
+            }),
 
             Expr::Super { .. } => todo!(),
         }

@@ -221,22 +221,17 @@ impl LoxCallable for BoundMethod {
         interpreter: &mut Interpreter,
         args: Vec<LiteralValue>,
     ) -> Result<LiteralValue, ExitCode> {
-        // Create an environment enclosed by the function's closure
-        // (we keep the same pattern you used: Environment::enclosed(closure))
         let env = Environment::enclosed(self.method.closure.clone());
 
-        // Bind 'this' into the environment
         env.borrow_mut().define(
             "this".to_string(),
             LiteralValue::Instance(Rc::clone(&self.receiver)),
         );
 
-        // Bind parameters
         for (param, arg) in self.method.params.iter().zip(args.into_iter()) {
             env.borrow_mut().define(param, arg);
         }
 
-        // Execute body in this environment
         match interpreter.execute_block(&self.method.body, env) {
             Ok(v) => Ok(v),
             Err(ExitCode::Success) => Ok(LiteralValue::Nil),
@@ -245,17 +240,14 @@ impl LoxCallable for BoundMethod {
     }
 }
 
-/// A user-defined function (method or free function)
 pub struct LoxFunction {
     pub name: String,
     pub params: Vec<String>,
     pub body: Vec<Stmt>,
-    /// closure: environment where function was defined
     pub closure: Rc<RefCell<Environment>>,
 }
 
 impl LoxFunction {
-    /// Helper: bind this function to an instance -> produce BoundMethod (Rc)
     pub fn bind(&self, receiver: Rc<Instance>) -> Rc<BoundMethod> {
         Rc::new(BoundMethod {
             receiver,

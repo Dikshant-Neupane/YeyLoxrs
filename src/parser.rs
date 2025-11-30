@@ -5,11 +5,16 @@ use crate::ExitCode;
 pub struct Parser {
     tokens: Vec<Token>,
     current: usize,
+    in_class: bool,
 }
 
 impl Parser {
     pub fn new(tokens: Vec<Token>) -> Self {
-        Self { tokens, current: 0 }
+        Self {
+            tokens,
+            current: 0,
+            in_class: false,
+        }
     }
 
     pub fn parse(&mut self) -> Result<Vec<Stmt>, ExitCode> {
@@ -118,13 +123,13 @@ impl Parser {
 
         // Body
         self.consume(Token::LeftBrace, "Expect '{' before class body.")?;
-
+        self.in_class = true;
         // parse methods (zero or more)
         let mut methods = Vec::new();
         while !self.check(&Token::RightBrace) && !self.is_at_end() {
             methods.push(self.fun_declaration()?);
         }
-
+        self.in_class = false;
         self.consume(Token::RightBrace, "Expect '}' after class body.")?;
 
         Ok(Stmt::Class {
@@ -458,7 +463,12 @@ impl Parser {
                 self.consume(Token::RightParen, "Expect ')' after expression.")?;
                 Ok(Expr::Grouping(Box::new(expr)))
             }
-            Some(Token::This) => Ok(Expr::This),
+            Some(Token::This) => {
+                if !self.in_class {
+                    return Err(ExitCode::SyntaxError);
+                }
+                Ok(Expr::This)
+            }
             Some(Token::Super) => {
                 // expect .method
                 self.consume(Token::Dot, "Expect '.' after super.")?;
