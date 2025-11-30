@@ -342,27 +342,22 @@ impl Interpreter {
                 }
             }
 
-            Expr::Get { object, property } => {
-                let obj_val = self.evaluate(object)?;
-                match obj_val {
-                    LiteralValue::Instance(inst_rc) => {
-                        if let Some(v) = inst_rc.get(property) {
-                            Ok(v)
-                        } else {
-                            if let Some(method) = inst_rc.class.find_method(&property) {
-                                Ok(LiteralValue::Callable(method.bind(Rc::clone(&inst_rc))))
-                            } else {
-                                eprintln!("Undefined property '{}'.", property);
-                                Err(ExitCode::RuntimeError)
-                            }
-                        }
-                    }
-                    _ => {
-                        eprintln!("Only instances have properties.");
+            Expr::Get { object, property } => match self.evaluate(object)? {
+                LiteralValue::Instance(inst_rc) => {
+                    if let Some(v) = inst_rc.get(property) {
+                        Ok(v)
+                    } else if let Some(method) = inst_rc.class.find_method(&property) {
+                        Ok(LiteralValue::Callable(method.bind(Rc::clone(&inst_rc))))
+                    } else {
+                        eprintln!("Undefined property '{}'.", property);
                         Err(ExitCode::RuntimeError)
                     }
                 }
-            }
+                _ => {
+                    eprintln!("Only instances have properties.");
+                    Err(ExitCode::RuntimeError)
+                }
+            },
 
             Expr::Set {
                 object,

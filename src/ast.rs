@@ -116,17 +116,14 @@ impl LoxCallable for LoxClass {
         interpreter: &mut Interpreter,
         args: Vec<LiteralValue>,
     ) -> Result<LiteralValue, ExitCode> {
-        // Create instance
         let instance = Rc::new(Instance {
             class: Rc::new(self.clone_without_methods_ref()),
             fields: RefCell::new(HashMap::new()),
         });
 
-        // If there's an init, bind it and call it
         if let Some(init) = self.find_method("init") {
             let bound = init.bind(Rc::clone(&instance));
-            // call the bound initializer; we ignore its return value and return instance
-            bound.call(interpreter, args)?;
+            let _ = bound.call(interpreter, args)?;
         }
 
         Ok(LiteralValue::Instance(instance))
@@ -234,7 +231,7 @@ impl LoxCallable for BoundMethod {
 
         match interpreter.execute_block(&self.method.body, env) {
             Ok(v) => Ok(v),
-            Err(ExitCode::Success) => Ok(LiteralValue::Nil),
+            Err(ExitCode::Success) => Ok(LiteralValue::Instance(self.receiver.clone())),
             Err(e) => Err(e),
         }
     }
