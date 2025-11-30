@@ -346,7 +346,7 @@ impl Interpreter {
                 let obj_val = self.evaluate(object)?;
                 match obj_val {
                     LiteralValue::Instance(inst_rc) => {
-                        if let Some(v) = inst_rc.fields.borrow().get(property).cloned() {
+                        if let Some(v) = inst_rc.get(property) {
                             Ok(v)
                         } else {
                             if let Some(method) = inst_rc.class.find_method(&property) {

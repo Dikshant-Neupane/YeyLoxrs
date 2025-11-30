@@ -317,7 +317,7 @@ pub enum LiteralValue {
     Number(f64),
     String(String),
     Bool(bool),
-    Class(Rc<LoxClass>),
+    // Class(Rc<LoxClass>),
     Instance(Rc<Instance>),
     Callable(Rc<dyn LoxCallable>),
     Nil,
@@ -335,7 +335,7 @@ impl fmt::Display for LiteralValue {
                 }
             }
             LiteralValue::String(s) => write!(f, "{}", s),
-            LiteralValue::Class(c) => write!(f, "<class {}>", c.name),
+            // LiteralValue::Class(c) => write!(f, "<class {}>", c.name),
             LiteralValue::Instance(inst) => write!(f, "{} instance", inst.class.name),
             LiteralValue::Callable(c) => match c.call_type() {
                 CallableType::Class => write!(f, "{}", c.name()),
@@ -363,7 +363,7 @@ impl PartialEq for LiteralValue {
             (String(a), String(b)) => a == b,
             (Bool(a), Bool(b)) => a == b,
             (Nil, Nil) => true,
-            (Class(a), Class(b)) => Rc::ptr_eq(a, b),
+            // (Class(a), Class(b)) => Rc::ptr_eq(a, b),
             (Instance(a), Instance(b)) => Rc::ptr_eq(a, b),
             (Callable(a), Callable(b)) => {
                 // pointer equality for trait objects stored inside Rc
