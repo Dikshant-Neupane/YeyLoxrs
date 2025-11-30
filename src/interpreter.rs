@@ -373,10 +373,7 @@ impl Interpreter {
                 let val = self.evaluate(value)?;
                 match obj_val {
                     LiteralValue::Instance(inst_rc) => {
-                        inst_rc
-                            .fields
-                            .borrow_mut()
-                            .insert(property.to_string(), val.clone());
+                        inst_rc.set(property.to_string(), val.clone());
                         Ok(val)
                     }
                     _ => {
@@ -388,10 +385,12 @@ impl Interpreter {
 
             Expr::This => {
                 // 'this' should be stored in the current environment when a method is called (see BoundMethod::call)
-                self.env.borrow().get("this")
-            },
+                self.env.borrow().get("this").or_else(|_| {
+                    return Err(ExitCode::SyntaxError);
+                })
+            }
 
-            Expr::Super { .. } => todo!()
+            Expr::Super { .. } => todo!(),
         }
     }
 
