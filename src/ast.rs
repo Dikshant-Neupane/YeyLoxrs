@@ -123,7 +123,7 @@ impl LoxCallable for BoundMethod {
             }
             Err(RuntimeError::Return(val)) => {
                 if self.name() == "init" && val != LiteralValue::Nil {
-                    Err(RuntimeError::generic(
+                    Err(RuntimeError::syntax(
                         "Can't return a value from an initializer.",
                     ))
                 } else {

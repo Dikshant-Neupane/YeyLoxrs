@@ -10,9 +10,9 @@
 //! NOTE: `RuntimeError::Return` is used as a control-flow mechanism to bubble up return-values from function bodies to callers.
 //! It should NOT be treated as a "failure" at the process level; `main.rs` will map it to `ExitCode::Success`.
 
+use crate::value::LiteralValue;
 use crate::ExitCode;
 use std::fmt;
-use crate::value::LiteralValue;
 
 /// Error type for parse-time problems.
 #[derive(Debug, Clone)]
@@ -54,6 +54,9 @@ pub enum RuntimeError {
     /// existing codebase. When refactoring to a `value.rs` module, update
     /// this variant to reference the canonical `LiteralValue` type there.
     Return(LiteralValue),
+
+    /// A runtime-level syntax error (e.g., tokenizer/parser produced something that reached runtime).
+    Syntax(String),
 }
 
 impl RuntimeError {
@@ -66,12 +69,17 @@ impl RuntimeError {
         match self {
             RuntimeError::Return(_) => ExitCode::Success,
             RuntimeError::Generic(_) | RuntimeError::UndefinedVariable(_) => ExitCode::RuntimeError,
+            RuntimeError::Syntax(_) => ExitCode::SyntaxError,
         }
     }
 
     /// Convenience constructor for generic runtime errors.
     pub fn generic<T: Into<String>>(msg: T) -> Self {
         RuntimeError::Generic(msg.into())
+    }
+
+    pub fn syntax<T: Into<String>>(msg: T) -> Self {
+        RuntimeError::Syntax(msg.into())
     }
 }
 
@@ -98,6 +106,7 @@ impl fmt::Display for RuntimeError {
                 // `Return` is not an error to print normally, but implement a Display so debugging prints are informative when necessary.
                 write!(f, "Return({:?})", val)
             }
+            RuntimeError::Syntax(msg) => write!(f, "Syntax Error: {}", msg),
         }
     }
 }
