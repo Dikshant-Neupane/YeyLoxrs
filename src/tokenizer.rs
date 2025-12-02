@@ -88,6 +88,61 @@ impl Token {
             _ => None,
         }
     }
+
+    /// Minimal printable version of this token (for parser/debug use).
+    pub fn minimal(&self) -> String {
+        use Token::*;
+        match self {
+            Boolean(b) => b.to_string(),
+            Number(n) => n.to_string(),
+            String(s) => s.clone(),
+            Nil => "nil".into(),
+
+            Minus => "-".into(),
+            Plus => "+".into(),
+            Star => "*".into(),
+            Slash => "/".into(),
+
+            EqualEqual => "==".into(),
+            BangEqual => "!=".into(),
+            Less => "<".into(),
+            LessEqual => "<=".into(),
+            Greater => ">".into(),
+            GreaterEqual => ">=".into(),
+            Equal => "=".into(),
+            Bang => "!".into(),
+
+            LeftParen => "(".into(),
+            RightParen => ")".into(),
+            LeftBrace => "{".into(),
+            RightBrace => "}".into(),
+            Comma => ",".into(),
+            Dot => ".".into(),
+            Semicolon => ";".into(),
+
+            And => "and".into(),
+            Or => "or".into(),
+            If => "if".into(),
+            Else => "else".into(),
+            While => "while".into(),
+            For => "for".into(),
+            Fun => "fun".into(),
+            Return => "return".into(),
+            Var => "var".into(),
+            Class => "class".into(),
+            This => "this".into(),
+            Super => "super".into(),
+            Print => "print".into(),
+
+            Identifier(name) => name.clone(),
+
+            EOF => "EOF".into(),
+
+            TestNumber(_, _) => {
+                panic!("TestNumber should not be used outside testing")
+            }
+        }
+    }
 }
 
 pub struct Scanner<'a> {

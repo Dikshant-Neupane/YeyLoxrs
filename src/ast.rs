@@ -350,7 +350,7 @@ impl fmt::Display for Expr {
             Expr::Variable(name) => write!(f, "(var {})", name),
             Expr::Assign(name, value) => write!(f, "(assign {} {})", name, value),
             Expr::Grouping(expr) => write!(f, "(group {})", expr),
-            Expr::Unary { operator, right } => write!(f, "({} {})", operator.to_string(), right),
+            Expr::Unary { operator, right } => write!(f, "({} {})", operator.minimal(), right),
             Expr::Binary {
                 left,
                 operator,
@@ -360,7 +360,7 @@ impl fmt::Display for Expr {
                 left,
                 operator,
                 right,
-            } => write!(f, "({} {} {})", operator.to_string(), left, right),
+            } => write!(f, "({} {} {})", operator.minimal(), left, right),
             Expr::Call { callee, arguments } => {
                 write!(
                     f,
