@@ -68,8 +68,8 @@ impl RuntimeError {
     pub fn to_exit_code(&self) -> ExitCode {
         match self {
             RuntimeError::Return(_) => ExitCode::Success,
-            RuntimeError::Generic(_) => ExitCode::RuntimeError,
-            RuntimeError::Syntax(_) | RuntimeError::UndefinedVariable(_) => ExitCode::SyntaxError,
+            RuntimeError::Generic(_) | RuntimeError::UndefinedVariable(_) => ExitCode::RuntimeError,
+            RuntimeError::Syntax(_) => ExitCode::SyntaxError,
         }
     }
 
