@@ -1,15 +1,27 @@
+//! CLI entrypoint for the Lox interpreter.
+//!
+//! Commands:
+//! - `tokenize <filename>` : print tokens (keeps token Display formatting)
+//! - `parse <filename>`    : parse a single expression and print it
+//! - `evaluate <filename>` : parse a single expression, evaluate it, print value with `{:#}`
+//! - `run <filename>`      : run the whole source (tokenize -> parse -> execute)
+//!
+//! This file maps internal `ParseError` and `RuntimeError` to `ExitCode` values so the process exit codes are consistent.
+
 mod ast;
+mod error;
 mod interpreter;
 mod natives;
 mod parser;
 mod tokenizer;
+mod value;
 
+use crate::error::RuntimeError;
 use crate::interpreter::Interpreter;
 use crate::parser::Parser;
 use crate::tokenizer::{tokenize, Token};
 use std::{env, fs, process::exit};
 
-/// Exit codes following Lox-style conventions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ExitCode {
     Success = 0,
@@ -19,7 +31,6 @@ enum ExitCode {
 }
 
 fn main() {
-    // Collect CLI arguments
     let args: Vec<String> = env::args().collect();
 
     if args.len() < 3 {
@@ -30,7 +41,6 @@ fn main() {
     let command = args[1].as_str();
     let filename = &args[2];
 
-    // Read source file
     let file_contents = match fs::read_to_string(filename) {
         Ok(content) if !content.trim().is_empty() => content,
         Ok(_) => {
@@ -43,7 +53,6 @@ fn main() {
         }
     };
 
-    // Execute chosen command
     let exit_code = match command {
         "tokenize" => run_tokenize(&file_contents),
         "parse" => run_parse(&file_contents),
@@ -58,9 +67,10 @@ fn main() {
     exit(exit_code as i32);
 }
 
-/// Runs full interpretation: tokenize → parse → execute.
+/// Full pipeline: tokenize -> parse -> execute.
+/// Returns an ExitCode reflecting the result.
 fn run(file_contents: &str) -> ExitCode {
-    let (tokens, code) = tokenize(file_contents.to_string(), false);
+    let (tokens, code) = tokenize(file_contents, false);
     if code == ExitCode::SyntaxError {
         return code;
     }
@@ -68,24 +78,33 @@ fn run(file_contents: &str) -> ExitCode {
     let mut parser = Parser::new(tokens);
     let statements = match parser.parse() {
         Ok(stmts) => stmts,
-        Err(err) => return err,
+        Err(err) => {
+            eprintln!("{}", err);
+            return ExitCode::SyntaxError;
+        }
     };
 
     let mut interpreter = Interpreter::new();
     for stmt in statements {
         match interpreter.execute(&stmt) {
-            Ok(_) => return ExitCode::Success,
-            Err(ExitCode::Success) => {}
-            Err(e) => return e,
-        };
+            Ok(()) => continue,
+            Err(RuntimeError::Return(val)) => {
+                // A top-level return bubbled up: treat as success and print the returned value
+                println!("{:#}", val);
+                return ExitCode::Success;
+            }
+            Err(e) => {
+                eprintln!("{}", e);
+                return e.to_exit_code();
+            }
+        }
     }
 
     ExitCode::Success
 }
 
-/// Handles the `tokenize` command.
 fn run_tokenize(file_contents: &str) -> ExitCode {
-    let (tokens, code) = tokenize(file_contents.to_string(), true);
+    let (tokens, code) = tokenize(file_contents, true);
 
     for token in tokens {
         println!("{}", token);
@@ -94,9 +113,8 @@ fn run_tokenize(file_contents: &str) -> ExitCode {
     code
 }
 
-/// Handles the `parse` command.
 fn run_parse(file_contents: &str) -> ExitCode {
-    let (tokens, code) = tokenize(file_contents.to_string(), false);
+    let (tokens, code) = tokenize(file_contents, false);
     if code == ExitCode::SyntaxError {
         return code;
     }
@@ -107,13 +125,16 @@ fn run_parse(file_contents: &str) -> ExitCode {
             println!("{}", expr);
             ExitCode::Success
         }
-        Err(err) => err,
+        Err(err) => {
+            eprintln!("{}", err);
+            ExitCode::SyntaxError
+        }
     }
 }
 
-/// Handles the `evaluate` command.
+/// Parse and evaluate a single expression, printing the result with `{:#}`.
 fn run_evaluate(file_contents: &str) -> ExitCode {
-    let (tokens, code) = tokenize(file_contents.to_string(), false);
+    let (tokens, code) = tokenize(file_contents, false);
     if code == ExitCode::SyntaxError {
         return code;
     }
@@ -127,9 +148,15 @@ fn run_evaluate(file_contents: &str) -> ExitCode {
                     println!("{:#}", value);
                     ExitCode::Success
                 }
-                Err(err_code) => err_code,
+                Err(err) => {
+                    eprintln!("{}", err);
+                    err.to_exit_code()
+                }
             }
         }
-        Err(err) => err,
+        Err(err) => {
+            eprintln!("{}", err);
+            ExitCode::SyntaxError
+        }
     }
 }

@@ -1,28 +1,33 @@
-use crate::ast::{Expr, LiteralValue, LoxCallable, LoxClass, LoxFunction, Stmt};
-use crate::natives::ClockFn;
+//! Interpreter + Environment for the Lox language.
+
+use crate::ast::{Expr, LoxClass, LoxFunction, Stmt};
+use crate::error::RuntimeError;
+use crate::natives;
 use crate::tokenizer::Token;
-use crate::ExitCode;
+use crate::value::{LiteralValue, LoxCallable};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-#[derive(Clone)]
+/// The environment type used by the interpreter.
+#[derive(Debug)]
 pub struct Environment {
     values: HashMap<String, LiteralValue>,
     enclosing: Option<Rc<RefCell<Environment>>>,
 }
 
 impl Environment {
+    /// Create a fresh root environment (as `Rc<RefCell<...>>`).
     pub fn new() -> Rc<RefCell<Self>> {
-        Rc::new(RefCell::new(Self {
+        Rc::new(RefCell::new(Environment {
             values: HashMap::new(),
             enclosing: None,
         }))
     }
 
-    /// Create a new child scope enclosed by `enclosing`.
+    /// Create a new child environment enclosed by `enclosing`.
     pub fn enclosed(enclosing: Rc<RefCell<Environment>>) -> Rc<RefCell<Self>> {
-        Rc::new(RefCell::new(Self {
+        Rc::new(RefCell::new(Environment {
             values: HashMap::new(),
             enclosing: Some(enclosing),
         }))
@@ -33,33 +38,31 @@ impl Environment {
         self.values.insert(name.into(), value);
     }
 
-    /// Look up a variable, searching outward through enclosing scopes.
-    pub fn get(&self, name: &str) -> Result<LiteralValue, ExitCode> {
-        if let Some(val) = self.values.get(name) {
-            return Ok(val.clone());
+    /// Lookup a variable; walk enclosing scopes if necessary.
+    pub fn get(&self, name: &str) -> Result<LiteralValue, RuntimeError> {
+        if let Some(v) = self.values.get(name) {
+            return Ok(v.clone());
         }
-
-        if let Some(ref parent) = self.enclosing {
+        if let Some(ref parent) = &self.enclosing {
             return parent.borrow().get(name);
         }
-
-        eprintln!("Undefined variable '{}'.", name);
-        Err(ExitCode::RuntimeError)
+        Err(RuntimeError::UndefinedVariable(name.to_string()))
     }
 
-    /// Assign a value to an existing variable, searching outward.
-    pub fn assign(&mut self, name: &str, value: LiteralValue) -> Result<LiteralValue, ExitCode> {
+    /// Assign to an existing variable; walk enclosing scopes to find it.
+    pub fn assign(
+        &mut self,
+        name: &str,
+        value: LiteralValue,
+    ) -> Result<LiteralValue, RuntimeError> {
         if self.values.contains_key(name) {
             self.values.insert(name.to_string(), value.clone());
             return Ok(value);
         }
-
-        if let Some(ref parent) = self.enclosing {
+        if let Some(ref parent) = &self.enclosing {
             return parent.borrow_mut().assign(name, value);
         }
-
-        eprintln!("Undefined variable '{}'.", name);
-        Err(ExitCode::RuntimeError)
+        Err(RuntimeError::UndefinedVariable(name.to_string()))
     }
 }
 
@@ -68,31 +71,167 @@ pub struct Interpreter {
 }
 
 impl Interpreter {
+    /// Create a new interpreter with a fresh global environment and register natives.
     pub fn new() -> Self {
         let env = Environment::new();
-        env.borrow_mut()
-            .define("clock", LiteralValue::Callable(Rc::new(ClockFn)));
-        Self { env }
+        // register built-in native functions into globals
+        natives::register_natives(&env);
+        Interpreter { env }
     }
 
-    /// Execute a list of statements in a new local environment scope.
-    /// And return
+    /// Execute a single statement.
+    ///
+    /// - Returns `Ok(())` for normal execution.
+    /// - Returns `Err(RuntimeError::Return(value))` when a `return` is executed, which should be propagated to the caller (function call).
+    /// - Returns `Err(RuntimeError::Generic|UndefinedVariable(_))` on runtime errors.
+    pub fn execute(&mut self, stmt: &Stmt) -> Result<(), RuntimeError> {
+        match stmt {
+            Stmt::Print(expr) => {
+                let v = self.evaluate(expr)?;
+                println!("{:#}", v);
+                Ok(())
+            }
+
+            Stmt::Expression(expr) => {
+                let _ = self.evaluate(expr)?;
+                Ok(())
+            }
+
+            Stmt::Var { name, initializer } => {
+                let value = if let Some(init_expr) = initializer {
+                    self.evaluate(init_expr)?
+                } else {
+                    LiteralValue::Nil
+                };
+                self.env.borrow_mut().define(name.clone(), value);
+                Ok(())
+            }
+
+            Stmt::Block(stmts) => {
+                let new_env = Environment::enclosed(Rc::clone(&self.env));
+                // execute_block returns Ok(LiteralValue::Nil) on normal completion
+                // or Err(RuntimeError::Return(value)) if a return happened.
+                match self.execute_block(stmts, new_env) {
+                    Ok(_) => Ok(()),
+                    Err(e) => Err(e),
+                }
+            }
+
+            Stmt::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                let cond = self.evaluate(condition)?;
+                if Self::is_truthy(&cond) {
+                    self.execute(&then_branch)
+                } else if let Some(else_b) = else_branch {
+                    self.execute(&else_b)
+                } else {
+                    Ok(())
+                }
+            }
+
+            Stmt::While { condition, body } => {
+                let mut cond = self.evaluate(condition)?;
+                while Self::is_truthy(&cond) {
+                    match self.execute(&body) {
+                        Ok(()) => {}
+                        Err(RuntimeError::Return(val)) => return Err(RuntimeError::Return(val)),
+                        Err(e) => return Err(e),
+                    }
+                    cond = self.evaluate(condition)?;
+                }
+                Ok(())
+            }
+
+            Stmt::Function { name, params, body } => {
+                self.env.borrow_mut().define(
+                    name.clone(),
+                    LiteralValue::Callable(Rc::new(LoxFunction {
+                        name: name.clone(),
+                        params: params.clone(),
+                        body: body.clone(),
+                        closure: Rc::clone(&self.env),
+                    })),
+                );
+                Ok(())
+            }
+
+            Stmt::Class {
+                name,
+                super_class: _super,
+                methods,
+            } => {
+                let mut methods_map: HashMap<String, Rc<LoxFunction>> = HashMap::new();
+                for m in methods.iter() {
+                    if let Stmt::Function {
+                        name: method_name,
+                        params,
+                        body,
+                    } = m
+                    {
+                        methods_map.insert(
+                            method_name.clone(),
+                            Rc::new(LoxFunction {
+                                name: method_name.clone(),
+                                params: params.clone(),
+                                body: body.clone(),
+                                closure: Rc::clone(&self.env),
+                            }),
+                        );
+                    } else {
+                        // TODO: Error from the interpreter itself
+                        // ignore non-function members
+                        // (could be a parse-time error in a stricter implementation)
+                    }
+                }
+
+                let class = LoxClass {
+                    name: name.clone(),
+                    super_class: None,
+                    methods: methods_map,
+                };
+                let class_rc = Rc::new(class);
+                let callable: Rc<dyn LoxCallable> = Rc::clone(&class_rc) as Rc<dyn LoxCallable>;
+                self.env
+                    .borrow_mut()
+                    .define(name.clone(), LiteralValue::Callable(callable));
+                Ok(())
+            }
+
+            Stmt::Return(expr_opt) => {
+                let value = if let Some(expr) = expr_opt {
+                    self.evaluate(expr)?
+                } else {
+                    LiteralValue::Nil
+                };
+                // Propagate return as an error for control-flow
+                Err(RuntimeError::Return(value))
+            }
+        }
+    }
+
+    /// Execute a block of statements in a provided environment.
+    ///
+    /// - On normal completion returns `Ok(LiteralValue::Nil)`.
+    /// - If a `return` is executed inside the block, returns `Err(RuntimeError::Return(value))`.
+    /// - If some other runtime error occurs, returns `Err(...)`.
     pub fn execute_block(
         &mut self,
         statements: &[Stmt],
         new_env: Rc<RefCell<Environment>>,
-    ) -> Result<LiteralValue, ExitCode> {
-        let previous = self.env.clone();
+    ) -> Result<LiteralValue, RuntimeError> {
+        let previous = Rc::clone(&self.env);
         self.env = new_env;
 
         for stmt in statements {
             match self.execute(stmt) {
-                Ok(val) => {
+                Ok(()) => {}
+                Err(RuntimeError::Return(val)) => {
+                    // restore env before propagating
                     self.env = previous;
-                    return Ok(val);
-                }
-                Err(ExitCode::Success) => {
-                    // normal statement: continue
+                    return Err(RuntimeError::Return(val));
                 }
                 Err(e) => {
                     self.env = previous;
@@ -101,143 +240,15 @@ impl Interpreter {
             }
         }
 
+        // restore previous env and signal normal completion with Nil
         self.env = previous;
-        Err(ExitCode::Success)
+        Ok(LiteralValue::Nil)
     }
 
-    pub fn execute(&mut self, stmt: &Stmt) -> Result<LiteralValue, ExitCode> {
-        match stmt {
-            Stmt::Print(expr) => match self.evaluate(expr) {
-                Ok(val) => println!("{:#}", val),
-                Err(code) => return Err(code),
-            },
-
-            Stmt::Expression(expr) => {
-                if let Err(code) = self.evaluate(expr) {
-                    return Err(code);
-                }
-            }
-
-            Stmt::Var { name, initializer } => {
-                let value = match initializer {
-                    Some(expr) => match self.evaluate(expr) {
-                        Ok(v) => v,
-                        Err(code) => return Err(code),
-                    },
-                    None => LiteralValue::Nil,
-                };
-                self.env.borrow_mut().define(name, value);
-            }
-
-            Stmt::Block(stmts) => {
-                let new_env = Environment::enclosed(Rc::clone(&self.env));
-                return self.execute_block(stmts, new_env);
-            }
-
-            Stmt::If {
-                condition,
-                then_branch,
-                else_branch,
-            } => {
-                let condition_value = match self.evaluate(condition) {
-                    Ok(val) => val,
-                    Err(code) => return Err(code),
-                };
-                if Self::is_truthy(&condition_value) {
-                    return self.execute(&then_branch);
-                } else if let Some(else_branch) = else_branch {
-                    return self.execute(&else_branch);
-                }
-            }
-
-            Stmt::While { condition, body } => {
-                let mut condition_value = match self.evaluate(condition) {
-                    Ok(val) => val,
-                    Err(code) => return Err(code),
-                };
-
-                while Self::is_truthy(&condition_value) {
-                    match self.execute(&body) {
-                        Ok(v) => return Ok(v),
-                        Err(ExitCode::Success) => {}
-                        Err(e) => return Err(e),
-                    };
-                    condition_value = match self.evaluate(condition) {
-                        Ok(val) => val,
-                        Err(code) => return Err(code),
-                    };
-                }
-            }
-
-            Stmt::Function { name, params, body } => self.env.borrow_mut().define(
-                name.clone(),
-                LiteralValue::Callable(Rc::new(LoxFunction {
-                    name: name.clone(),
-                    params: params.clone(),
-                    body: body.clone(),
-                    closure: self.env.clone(),
-                })),
-            ),
-
-            Stmt::Class {
-                name,
-                super_class: _super,
-                methods,
-            } => {
-                // Build methods map: convert each Stmt::Function -> Rc<LoxFunction>
-                let mut methods_map: HashMap<String, Rc<LoxFunction>> = HashMap::new();
-
-                for m in methods.iter() {
-                    if let Stmt::Function {
-                        name: method_name,
-                        params,
-                        body,
-                    } = m
-                    {
-                        let func = Rc::new(LoxFunction {
-                            name: method_name.clone(),
-                            params: params.clone(),
-                            body: body.clone(),
-                            closure: Rc::clone(&self.env),
-                        });
-                        methods_map.insert(method_name.clone(), func);
-                    } else {
-                        // skip or error if class contains non-method members
-                        eprintln!("Class body contains non-method declaration; skipping.");
-                    }
-                }
-
-                // Create the LoxClass and store it as a callable so existing printing works.
-                let class_rc = Rc::new(LoxClass {
-                    name: name.clone(),
-                    super_class: None, // wire up super later if you implement inheritance
-                    methods: methods_map,
-                });
-
-                // Coerce Rc<LoxClass> -> Rc<dyn LoxCallable> by cloning the Rc (unsized coercion)
-                let class_callable: Rc<dyn LoxCallable> = class_rc.clone();
-
-                self.env
-                    .borrow_mut()
-                    .define(name.clone(), LiteralValue::Callable(class_callable));
-            }
-
-            Stmt::Return(expr_opt) => {
-                let value = match expr_opt {
-                    Some(expr) => self.evaluate(expr)?,
-                    None => LiteralValue::Nil,
-                };
-
-                return Ok(value);
-            }
-        }
-
-        Err(ExitCode::Success)
-    }
-
-    pub fn evaluate(&mut self, expr: &Expr) -> Result<LiteralValue, ExitCode> {
+    /// Evaluate an expression and produce a runtime value.
+    pub fn evaluate(&mut self, expr: &Expr) -> Result<LiteralValue, RuntimeError> {
         match expr {
-            Expr::Literal(val) => Ok(val.clone()),
+            Expr::Literal(v) => Ok(v.clone()),
 
             Expr::Variable(name) => self.env.borrow().get(name),
 
@@ -251,41 +262,43 @@ impl Interpreter {
                 operator,
                 right,
             } => {
-                let left = self.evaluate(left)?;
-
+                let left_val = self.evaluate(left)?;
                 match operator {
                     Token::Or => {
-                        if Self::is_truthy(&left) {
-                            Ok(left)
+                        if Self::is_truthy(&left_val) {
+                            Ok(left_val)
                         } else {
-                            Ok(self.evaluate(right)?)
+                            self.evaluate(right)
                         }
                     }
                     Token::And => {
-                        if !Self::is_truthy(&left) {
-                            Ok(left)
+                        if !Self::is_truthy(&left_val) {
+                            Ok(left_val)
                         } else {
-                            Ok(self.evaluate(right)?)
+                            self.evaluate(right)
                         }
                     }
-                    _ => panic!("Unsupported logical operator {:?}", operator),
+                    _ => Err(RuntimeError::generic(format!(
+                        "Unsupported logical operator {:?}",
+                        operator
+                    ))),
                 }
             }
 
-            Expr::Grouping(expr) => self.evaluate(expr),
+            Expr::Grouping(inner) => self.evaluate(inner),
 
             Expr::Unary { operator, right } => {
                 let right_val = self.evaluate(right)?;
                 match operator {
                     Token::Minus => match right_val {
                         LiteralValue::Number(n) => Ok(LiteralValue::Number(-n)),
-                        _ => {
-                            eprintln!("Operand must be a number.");
-                            Err(ExitCode::RuntimeError)
-                        }
+                        _ => Err(RuntimeError::generic("Operand must be a number.")),
                     },
                     Token::Bang => Ok(LiteralValue::Bool(!Self::is_truthy(&right_val))),
-                    _ => unreachable!("Unexpected unary operator: {:?}", operator),
+                    _ => Err(RuntimeError::generic(format!(
+                        "Unexpected unary operator: {:?}",
+                        operator
+                    ))),
                 }
             }
 
@@ -315,77 +328,79 @@ impl Interpreter {
                         Ok(LiteralValue::Bool(!Self::is_equal(&left_val, &right_val)))
                     }
 
-                    _ => panic!("Unsupported binary operator {:?}", operator),
+                    _ => Err(RuntimeError::generic(format!(
+                        "Unsupported binary operator {:?}",
+                        operator
+                    ))),
                 }
             }
 
             Expr::Call { callee, arguments } => {
                 let callee_val = self.evaluate(callee)?;
-                let mut args = Vec::new();
-                for arg in arguments {
-                    args.push(self.evaluate(arg)?);
+                let mut arg_vals = Vec::new();
+                for a in arguments {
+                    arg_vals.push(self.evaluate(a)?);
                 }
 
                 if let LiteralValue::Callable(f) = callee_val {
-                    if args.len() != f.arity() {
-                        eprintln!("Expected {} arguments but got {}.", f.arity(), args.len());
-                        return if args.len() == 0 {
-                            Err(ExitCode::SyntaxError)
-                        } else {
-                            Err(ExitCode::RuntimeError)
-                        };
+                    if arg_vals.len() != f.arity() {
+                        return Err(RuntimeError::generic(format!(
+                            "Expected {} arguments but got {}.",
+                            f.arity(),
+                            arg_vals.len()
+                        )));
                     }
-                    f.call(self, args)
+                    // call callable (native or user)
+                    f.call(self, &arg_vals)
                 } else {
-                    eprintln!("Can only call functions and classes.");
-                    Err(ExitCode::RuntimeError)
+                    Err(RuntimeError::generic(
+                        "Can only call functions and classes.",
+                    ))
                 }
             }
 
-            Expr::Get { object, property } => match self.evaluate(object)? {
-                LiteralValue::Instance(inst_rc) => {
-                    if let Some(v) = inst_rc.get(property) {
-                        Ok(v)
-                    } else if let Some(method) = inst_rc.class.find_method(&property) {
-                        Ok(LiteralValue::Callable(method.bind(Rc::clone(&inst_rc))))
-                    } else {
-                        eprintln!("Undefined property '{}'.", property);
-                        Err(ExitCode::RuntimeError)
+            Expr::Get { object, property } => {
+                let obj = self.evaluate(object)?;
+                match obj {
+                    LiteralValue::Instance(inst_rc) => {
+                        if let Some(v) = inst_rc.get(property) {
+                            Ok(v)
+                        } else if let Some(method) = inst_rc.class.find_method(&property) {
+                            Ok(LiteralValue::Callable(method.bind(Rc::clone(&inst_rc))))
+                        } else {
+                            Err(RuntimeError::generic(format!(
+                                "Undefined property '{}'.",
+                                property
+                            )))
+                        }
                     }
+                    _ => Err(RuntimeError::generic("Only instances have properties.")),
                 }
-                _ => {
-                    eprintln!("Only instances have properties.");
-                    Err(ExitCode::RuntimeError)
-                }
-            },
+            }
 
             Expr::Set {
                 object,
                 property,
                 value,
             } => {
-                let obj_val = self.evaluate(object)?;
+                let obj = self.evaluate(object)?;
                 let val = self.evaluate(value)?;
-                match obj_val {
+                match obj {
                     LiteralValue::Instance(inst_rc) => {
-                        inst_rc.set(property.to_string(), val.clone());
+                        inst_rc.set(property.clone(), val.clone());
                         Ok(val)
                     }
-                    _ => {
-                        eprintln!("Only instances have fields.");
-                        Err(ExitCode::RuntimeError)
-                    }
+                    _ => Err(RuntimeError::generic("Only instances have fields.")),
                 }
             }
 
-            Expr::This => self.env.borrow().get("this").or_else(|_| {
-                return Err(ExitCode::SyntaxError);
-            }),
+            Expr::This => self.env.borrow().get("this"),
 
-            Expr::Super { .. } => todo!(),
+            Expr::Super { .. } => Err(RuntimeError::generic("`super` not implemented yet.")),
         }
     }
 
+    /// Truthiness: nil and false are falsey; everything else is truthy.
     fn is_truthy(value: &LiteralValue) -> bool {
         !matches!(value, LiteralValue::Nil | LiteralValue::Bool(false))
     }
@@ -394,40 +409,35 @@ impl Interpreter {
         a == b
     }
 
-    fn numeric_op<F>(a: LiteralValue, b: LiteralValue, f: F) -> Result<LiteralValue, ExitCode>
+    fn numeric_op<F>(a: LiteralValue, b: LiteralValue, f: F) -> Result<LiteralValue, RuntimeError>
     where
         F: Fn(f64, f64) -> f64,
     {
         match (a, b) {
             (LiteralValue::Number(x), LiteralValue::Number(y)) => Ok(LiteralValue::Number(f(x, y))),
-            _ => {
-                eprintln!("Operands must be numbers.");
-                Err(ExitCode::RuntimeError)
-            }
+            _ => Err(RuntimeError::generic("Operands must be numbers.")),
         }
     }
 
-    fn compare_op<F>(a: LiteralValue, b: LiteralValue, f: F) -> Result<LiteralValue, ExitCode>
+    fn compare_op<F>(a: LiteralValue, b: LiteralValue, f: F) -> Result<LiteralValue, RuntimeError>
     where
         F: Fn(f64, f64) -> bool,
     {
         match (a, b) {
             (LiteralValue::Number(x), LiteralValue::Number(y)) => Ok(LiteralValue::Bool(f(x, y))),
-            _ => {
-                eprintln!("Operands must be numbers for comparison.");
-                Err(ExitCode::RuntimeError)
-            }
+            _ => Err(RuntimeError::generic(
+                "Operands must be numbers for comparison.",
+            )),
         }
     }
 
-    fn add(a: LiteralValue, b: LiteralValue) -> Result<LiteralValue, ExitCode> {
+    fn add(a: LiteralValue, b: LiteralValue) -> Result<LiteralValue, RuntimeError> {
         match (a, b) {
             (LiteralValue::Number(x), LiteralValue::Number(y)) => Ok(LiteralValue::Number(x + y)),
             (LiteralValue::String(x), LiteralValue::String(y)) => Ok(LiteralValue::String(x + &y)),
-            _ => {
-                eprintln!("Operands must be two numbers or two strings.");
-                Err(ExitCode::RuntimeError)
-            }
+            _ => Err(RuntimeError::generic(
+                "Operands must be two numbers or two strings.",
+            )),
         }
     }
 }

@@ -1,16 +1,17 @@
-use crate::interpreter::{Environment, Interpreter};
+//! AST and runtime object definitions (classes, functions, bound methods, instances).
+//!
+//! This module implements runtime objects that also act as callables by implementing the `crate::value::LoxCallable` trait.
+
+use crate::error::RuntimeError;
+use crate::interpreter::Interpreter;
 use crate::tokenizer::Token;
-use crate::ExitCode;
+use crate::value::{CallResult, LiteralValue, LoxCallable};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt;
-use std::ptr;
 use std::rc::Rc;
 
-/// ----------------------------------------------------------------
-/// Callable trait and callable-related runtime types
-/// ----------------------------------------------------------------
-
+/// Classification of callable kinds used for printing/formatting.
 #[derive(PartialEq, Debug, Clone, Copy)]
 pub enum CallableType {
     Fun,
@@ -19,54 +20,191 @@ pub enum CallableType {
     Native,
 }
 
-/// A callable in Lox (user function, class constructor, bound method, native)
-pub trait LoxCallable {
-    fn name(&self) -> String;
-    fn call_type(&self) -> CallableType;
-    fn arity(&self) -> usize;
-
-    /// Perform the call. Returns a runtime LiteralValue or a runtime error ExitCode
-    fn call(
-        &self,
-        interpreter: &mut Interpreter,
-        args: Vec<LiteralValue>,
-    ) -> Result<LiteralValue, ExitCode>;
+/// Lox Function (user defined functions)
+pub struct LoxFunction {
+    pub name: String,
+    pub params: Vec<String>,
+    pub body: Vec<Stmt>,
+    pub closure: Rc<RefCell<crate::interpreter::Environment>>,
 }
 
-/// Helper: Make trait object fmt/debug friendly
-impl fmt::Debug for dyn LoxCallable {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "<callable {} arity={}>", self.name(), self.arity())
+impl LoxFunction {
+    /// Shallow clone used when creating bound method wrappers.
+    fn clone_shallow(&self) -> LoxFunction {
+        LoxFunction {
+            name: self.name.clone(),
+            params: self.params.clone(),
+            body: self.body.clone(),
+            closure: Rc::clone(&self.closure),
+        }
+    }
+
+    /// Bind this function to a receiver (produces an `Rc<dyn LoxCallable>`).
+    /// The returned trait object is a bound method that will set `this` when called.
+    pub fn bind(&self, receiver: Rc<Instance>) -> Rc<dyn LoxCallable> {
+        Rc::new(BoundMethod {
+            receiver,
+            method: Rc::new(self.clone_shallow()),
+        })
     }
 }
 
-/// identity-based PartialEq for trait objects (pointer equality)
-impl PartialEq for dyn LoxCallable {
-    fn eq(&self, other: &Self) -> bool {
-        ptr::eq(self, other)
+impl LoxCallable for LoxFunction {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn call_type(&self) -> CallableType {
+        CallableType::Fun
+    }
+
+    fn arity(&self) -> usize {
+        self.params.len()
+    }
+
+    fn call(&self, interpreter: &mut Interpreter, args: &[LiteralValue]) -> CallResult {
+        // Create a new environment enclosed by the function's closure.
+        let env = crate::interpreter::Environment::enclosed(Rc::clone(&self.closure));
+
+        // Bind parameters into the new env.
+        for (param, arg) in self.params.iter().zip(args.iter().cloned()) {
+            env.borrow_mut().define(param.clone(), arg);
+        }
+
+        // Execute the function body inside the new environment.
+        match interpreter.execute_block(&self.body, env) {
+            Ok(v) => Ok(v),
+            Err(RuntimeError::Return(val)) => Ok(val),
+            Err(e) => Err(e),
+        }
     }
 }
 
-/// ----------------------------------------------------------------
-/// Class / Instance / BoundMethod / Function runtime types
-/// ----------------------------------------------------------------
+pub struct BoundMethod {
+    pub receiver: Rc<Instance>,
+    pub method: Rc<LoxFunction>,
+}
+
+impl LoxCallable for BoundMethod {
+    fn name(&self) -> &str {
+        &self.method.name
+    }
+
+    fn call_type(&self) -> CallableType {
+        CallableType::BoundMethod
+    }
+
+    fn arity(&self) -> usize {
+        self.method.arity()
+    }
+
+    fn call(&self, interpreter: &mut Interpreter, args: &[LiteralValue]) -> CallResult {
+        // New environment enclosed by the method's closure
+        let env = crate::interpreter::Environment::enclosed(Rc::clone(&self.method.closure));
+
+        // Define `this` in the environment so method body can access it
+        env.borrow_mut().define(
+            "this".to_string(),
+            LiteralValue::Instance(Rc::clone(&self.receiver)),
+        );
+
+        // Bind parameters
+        for (param, arg) in self.method.params.iter().zip(args.iter().cloned()) {
+            env.borrow_mut().define(param.clone(), arg);
+        }
+
+        // Execute the method body
+        match interpreter.execute_block(&self.method.body, env) {
+            Ok(v) => {
+                // If this is an initializer and returned non-nil
+                if self.name() == "init" && v != LiteralValue::Nil {
+                    return Err(RuntimeError::generic(
+                        "Can't return a value from an initializer.",
+                    ));
+                }
+                Ok(v)
+            }
+            Err(RuntimeError::Return(val)) => {
+                // TODO: Fix init states
+                // Initializer semantics: if init returns, return instance instead
+                if self.name() == "init" {
+                    Ok(LiteralValue::Instance(Rc::clone(&self.receiver)))
+                } else {
+                    Ok(val)
+                }
+            }
+            Err(e) => Err(e),
+        }
+    }
+}
 
 pub struct LoxClass {
     pub name: String,
-    /// optional superclass (Rc so shared)
     pub super_class: Option<Rc<LoxClass>>,
-    /// methods stored as concrete LoxFunction objects
     pub methods: HashMap<String, Rc<LoxFunction>>,
 }
 
-// Debug for LoxClass: print the name and method names (not the whole method bodies)
+impl LoxClass {
+    pub fn find_method(&self, name: &str) -> Option<Rc<LoxFunction>> {
+        if let Some(m) = self.methods.get(name) {
+            return Some(Rc::clone(m));
+        }
+        if let Some(ref sup) = self.super_class {
+            return sup.find_method(name);
+        }
+        None
+    }
+
+    fn clone_shallow(&self) -> LoxClass {
+        LoxClass {
+            name: self.name.clone(),
+            super_class: self.super_class.clone(),
+            methods: self.methods.clone(),
+        }
+    }
+}
+
+impl LoxCallable for LoxClass {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn call_type(&self) -> CallableType {
+        CallableType::Class
+    }
+
+    fn arity(&self) -> usize {
+        if let Some(init) = self.find_method("init") {
+            init.arity()
+        } else {
+            0
+        }
+    }
+
+    fn call(&self, interpreter: &mut Interpreter, args: &[LiteralValue]) -> CallResult {
+        // create a shallow Rc<LoxClass> to be held by instances
+        let class_rc = Rc::new(self.clone_shallow());
+        let instance = Rc::new(Instance {
+            class: Rc::clone(&class_rc),
+            fields: RefCell::new(HashMap::new()),
+        });
+
+        // call initializer if present
+        if let Some(init) = self.find_method("init") {
+            let bound = init.bind(Rc::clone(&instance));
+            let _ = bound.call(interpreter, args)?; // propagate errors
+        }
+
+        Ok(LiteralValue::Instance(instance))
+    }
+}
+
 impl fmt::Debug for LoxClass {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "class {{ name: \"{}\"", self.name)?;
         if let Some(ref sup) = self.super_class {
             write!(f, ", super: \"{}\"", sup.name)?;
         }
-        // list method names only (avoids requiring LoxFunction: Debug)
         write!(f, ", methods: [")?;
         let mut first = true;
         for k in self.methods.keys() {
@@ -81,67 +219,6 @@ impl fmt::Debug for LoxClass {
     }
 }
 
-impl LoxClass {
-    pub fn find_method(&self, name: &str) -> Option<Rc<LoxFunction>> {
-        if let Some(m) = self.methods.get(name) {
-            return Some(Rc::clone(m));
-        }
-        if let Some(ref sup) = self.super_class {
-            return sup.find_method(name);
-        }
-        None
-    }
-}
-
-impl LoxCallable for LoxClass {
-    fn name(&self) -> String {
-        self.name.clone()
-    }
-
-    fn call_type(&self) -> CallableType {
-        CallableType::Class
-    }
-
-    /// arity of a class is the arity of its initializer (init) if present
-    fn arity(&self) -> usize {
-        if let Some(init) = self.find_method("init") {
-            init.arity()
-        } else {
-            0
-        }
-    }
-
-    fn call(
-        &self,
-        interpreter: &mut Interpreter,
-        args: Vec<LiteralValue>,
-    ) -> Result<LiteralValue, ExitCode> {
-        let instance = Rc::new(Instance {
-            class: Rc::new(self.clone_without_methods_ref()),
-            fields: RefCell::new(HashMap::new()),
-        });
-
-        if let Some(init) = self.find_method("init") {
-            let bound = init.bind(Rc::clone(&instance));
-            let _ = bound.call(interpreter, args)?;
-        }
-
-        Ok(LiteralValue::Instance(instance))
-    }
-}
-
-// Because LoxClass contains Rc<LoxClass> for super_class and HashMap<Rc<LoxFunction>>,
-// implementing Clone for LoxClass by shallow-copying fields:
-impl LoxClass {
-    fn clone_without_methods_ref(&self) -> LoxClass {
-        LoxClass {
-            name: self.name.clone(),
-            super_class: self.super_class.clone(),
-            methods: self.methods.clone(),
-        }
-    }
-}
-
 /// An instance of a class: holds class reference and fields (mutable)
 pub struct Instance {
     pub class: Rc<LoxClass>,
@@ -150,16 +227,17 @@ pub struct Instance {
 
 impl Instance {
     pub fn get(&self, name: &str) -> Option<LiteralValue> {
-        // First check instance fields
+        // instance fields have priority
         if let Some(v) = self.fields.borrow().get(name) {
             return Some(v.clone());
         }
-        // Then check class methods: bind method to this instance
+
+        // then class methods: bind to this instance and return as Callable
         if let Some(method) = self.class.find_method(name) {
-            return Some(LiteralValue::Callable(
-                method.bind(Rc::new(self.clone_for_binding())),
-            ));
+            let bound = method.bind(Rc::new(self.clone_for_binding()));
+            return Some(LiteralValue::Callable(bound));
         }
+
         None
     }
 
@@ -167,11 +245,6 @@ impl Instance {
         self.fields.borrow_mut().insert(name, val);
     }
 
-    // helper to get a Rc<Instance> from &self for binding.
-    // Note: we can't turn &self into Rc<Instance> directly. The interpreter/creator
-    // will normally create Rc<Instance> and pass it around. This helper clones
-    // a new Instance around existing data which is safe for method binding in
-    // this AST module only if the caller constructed the instance as Rc.
     fn clone_for_binding(&self) -> Instance {
         Instance {
             class: Rc::clone(&self.class),
@@ -196,182 +269,7 @@ impl fmt::Debug for Instance {
     }
 }
 
-/// Bound method: wraps a LoxFunction with a receiver instance
-pub struct BoundMethod {
-    pub receiver: Rc<Instance>,
-    pub method: Rc<LoxFunction>,
-}
-
-impl LoxCallable for BoundMethod {
-    fn name(&self) -> String {
-        self.method.name.clone()
-    }
-
-    fn call_type(&self) -> CallableType {
-        CallableType::BoundMethod
-    }
-
-    fn arity(&self) -> usize {
-        self.method.arity()
-    }
-
-    fn call(
-        &self,
-        interpreter: &mut Interpreter,
-        args: Vec<LiteralValue>,
-    ) -> Result<LiteralValue, ExitCode> {
-        let env = Environment::enclosed(self.method.closure.clone());
-
-        env.borrow_mut().define(
-            "this".to_string(),
-            LiteralValue::Instance(Rc::clone(&self.receiver)),
-        );
-
-        for (param, arg) in self.method.params.iter().zip(args.into_iter()) {
-            env.borrow_mut().define(param, arg);
-        }
-
-        match interpreter.execute_block(&self.method.body, env) {
-            Ok(v) => {
-                if self.name() == "init" && v != LiteralValue::Nil {
-                    eprintln!("Can't return a value from an initializer.");
-                    return Err(ExitCode::SyntaxError);
-                }
-                Ok(v)
-            }
-            Err(ExitCode::Success) => Ok(LiteralValue::Instance(self.receiver.clone())),
-            Err(e) => Err(e),
-        }
-    }
-}
-
-pub struct LoxFunction {
-    pub name: String,
-    pub params: Vec<String>,
-    pub body: Vec<Stmt>,
-    pub closure: Rc<RefCell<Environment>>,
-}
-
-impl LoxFunction {
-    pub fn bind(&self, receiver: Rc<Instance>) -> Rc<BoundMethod> {
-        Rc::new(BoundMethod {
-            receiver,
-            method: Rc::new(self.clone_shallow()),
-        })
-    }
-
-    fn clone_shallow(&self) -> LoxFunction {
-        LoxFunction {
-            name: self.name.clone(),
-            params: self.params.clone(),
-            body: self.body.clone(),
-            closure: Rc::clone(&self.closure),
-        }
-    }
-}
-
-impl LoxCallable for LoxFunction {
-    fn name(&self) -> String {
-        self.name.clone()
-    }
-
-    fn call_type(&self) -> CallableType {
-        CallableType::Fun
-    }
-
-    fn arity(&self) -> usize {
-        self.params.len()
-    }
-
-    fn call(
-        &self,
-        interpreter: &mut Interpreter,
-        args: Vec<LiteralValue>,
-    ) -> Result<LiteralValue, ExitCode> {
-        // make a new env enclosed by closure
-        let env = Environment::enclosed(self.closure.clone());
-
-        // bind parameters
-        for (param, arg) in self.params.iter().zip(args.into_iter()) {
-            env.borrow_mut().define(param, arg);
-        }
-
-        // execute body
-        match interpreter.execute_block(&self.body, env) {
-            Ok(v) => Ok(v),
-            Err(ExitCode::Success) => Ok(LiteralValue::Nil),
-            Err(e) => Err(e),
-        }
-    }
-}
-
-/// ----------------------------------------------------------------
-/// LiteralValue, Expr, Stmt
-/// ----------------------------------------------------------------
-
-#[derive(Clone, Debug)]
-pub enum LiteralValue {
-    Number(f64),
-    String(String),
-    Bool(bool),
-    // Class(Rc<LoxClass>),
-    Instance(Rc<Instance>),
-    Callable(Rc<dyn LoxCallable>),
-    Nil,
-}
-
-impl fmt::Display for LiteralValue {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            LiteralValue::Bool(b) => write!(f, "{}", b),
-            LiteralValue::Number(n) => {
-                if f.alternate() {
-                    write!(f, "{}", n)
-                } else {
-                    write!(f, "{:?}", n)
-                }
-            }
-            LiteralValue::String(s) => write!(f, "{}", s),
-            // LiteralValue::Class(c) => write!(f, "<class {}>", c.name),
-            LiteralValue::Instance(inst) => write!(f, "{} instance", inst.class.name),
-            LiteralValue::Callable(c) => match c.call_type() {
-                CallableType::Class => write!(f, "{}", c.name()),
-                CallableType::Fun | CallableType::Native | CallableType::BoundMethod => {
-                    write!(f, "<fn {}>", c.name())
-                }
-            },
-            LiteralValue::Nil => write!(f, "nil"),
-        }
-    }
-}
-
-/// Manual PartialEq for LiteralValue (because of trait objects and Rc)
-impl PartialEq for LiteralValue {
-    fn eq(&self, other: &Self) -> bool {
-        use LiteralValue::*;
-        match (self, other) {
-            (Number(a), Number(b)) => {
-                if a.is_nan() || b.is_nan() {
-                    false
-                } else {
-                    a == b
-                }
-            }
-            (String(a), String(b)) => a == b,
-            (Bool(a), Bool(b)) => a == b,
-            (Nil, Nil) => true,
-            // (Class(a), Class(b)) => Rc::ptr_eq(a, b),
-            (Instance(a), Instance(b)) => Rc::ptr_eq(a, b),
-            (Callable(a), Callable(b)) => {
-                // pointer equality for trait objects stored inside Rc
-                Rc::ptr_eq(a, b)
-            }
-            _ => false,
-        }
-    }
-}
-
-/// Expression and Statement AST types
+/// AST nodes (Expr / Stmt)
 #[derive(Clone, Debug)]
 pub enum Expr {
     Literal(LiteralValue),
@@ -437,12 +335,11 @@ pub enum Stmt {
     Class {
         name: String,
         super_class: Option<Box<Expr>>,
-        methods: Vec<Stmt>, // each method is a Stmt::Function
+        methods: Vec<Stmt>, // each method is Stmt::Function
     },
     Return(Option<Expr>),
 }
 
-/// Display impl for Expr (cover all variants)
 impl fmt::Display for Expr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -478,9 +375,7 @@ impl fmt::Display for Expr {
                 object,
                 property,
                 value,
-            } => {
-                write!(f, "(set {} {} {})", object, property, value)
-            }
+            } => write!(f, "(set {} {} {})", object, property, value),
             Expr::This => write!(f, "this"),
             Expr::Super { method } => write!(f, "(super {})", method),
         }

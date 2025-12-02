@@ -1,8 +1,17 @@
+//! Scanner / Tokenizer for the Lox language.
+//!
+//! Notes:
+//! - `test == true` will emit `Token::TestNumber(String, f64)` for numeric literals so unit tests can assert the exact lexeme. In production use `test == false` to get `Token::Number(f64)`.
+
 use crate::ExitCode;
 use std::fmt;
+use std::iter::Peekable;
+use std::str::Chars;
 
-/// All token kinds in the Lox-like language.
-#[derive(Clone, Debug)]
+/// Tokens for the language.
+///
+/// `TestNumber(String, f64)` is emitted only when `Scanner::scan_tokens(true)` is called (for unit tests where you want to assert the original lexeme).
+#[derive(Clone, Debug, PartialEq)]
 pub enum Token {
     Identifier(String),
     Boolean(bool),
@@ -17,7 +26,7 @@ pub enum Token {
     Star,
     Slash,
 
-    // Relational / equality
+    // Relational
     Less,
     LessEqual,
     Greater,
@@ -30,7 +39,7 @@ pub enum Token {
     And,
     Or,
 
-    // Delimiters and punctuation
+    // Delimiters and Punctuation
     LeftParen,
     RightParen,
     LeftBrace,
@@ -39,7 +48,7 @@ pub enum Token {
     Dot,
     Semicolon,
 
-    // Statements / keywords
+    // Statements / Keywords
     Equal,
     Print,
     Var,
@@ -58,31 +67,30 @@ pub enum Token {
 }
 
 impl Token {
-    /// Convert a keyword or identifier string into a Token.
     pub fn from_keyword(s: &str) -> Option<Self> {
-        Some(match s {
-            "true" => Token::Boolean(true),
-            "false" => Token::Boolean(false),
-            "nil" => Token::Nil,
-            "print" => Token::Print,
-            "var" => Token::Var,
-            "if" => Token::If,
-            "else" => Token::Else,
-            "while" => Token::While,
-            "for" => Token::For,
-            "fun" => Token::Fun,
-            "return" => Token::Return,
-            "class" => Token::Class,
-            "this" => Token::This,
-            "super" => Token::Super,
-            "and" => Token::And,
-            "or" => Token::Or,
-            _ => return None,
-        })
+        match s {
+            "true" => Some(Token::Boolean(true)),
+            "false" => Some(Token::Boolean(false)),
+            "nil" => Some(Token::Nil),
+            "print" => Some(Token::Print),
+            "var" => Some(Token::Var),
+            "if" => Some(Token::If),
+            "else" => Some(Token::Else),
+            "while" => Some(Token::While),
+            "for" => Some(Token::For),
+            "fun" => Some(Token::Fun),
+            "return" => Some(Token::Return),
+            "class" => Some(Token::Class),
+            "this" => Some(Token::This),
+            "super" => Some(Token::Super),
+            "and" => Some(Token::And),
+            "or" => Some(Token::Or),
+            _ => None,
+        }
     }
 
-    /// Minimal printable version of this token (for parser/debug use).
-    pub fn to_string(&self) -> String {
+    /// Minimal printable representation of this token (used by the parser/debug).
+    pub fn minimal(&self) -> String {
         use Token::*;
         match self {
             Boolean(b) => b.to_string(),
@@ -130,147 +138,273 @@ impl Token {
     }
 }
 
-/// Tokenize source code into a list of tokens + exit code.
-pub fn tokenize(file_content: String, test: bool) -> (Vec<Token>, ExitCode) {
-    let mut tokens = Vec::new();
-    let mut line = 1;
-    let mut exit_code = ExitCode::Success;
+pub struct Scanner<'a> {
+    src: &'a str,
+    chars: Peekable<Chars<'a>>,
+    line: usize,
+}
 
-    let mut chars = file_content.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            // Identifiers / Keywords
-            'a'..='z' | 'A'..='Z' | '_' => {
-                let mut id = String::from(c);
-                while matches!(chars.peek(), Some(&ch) if ch.is_ascii_alphanumeric() || ch == '_') {
-                    id.push(chars.next().unwrap());
-                }
-                tokens.push(Token::from_keyword(&id).unwrap_or(Token::Identifier(id)));
-            }
-
-            // Numbers
-            '0'..='9' => {
-                let mut num = String::from(c);
-                let mut dot_seen = false;
-
-                while let Some(&d) = chars.peek() {
-                    if d.is_ascii_digit() {
-                        num.push(chars.next().unwrap());
-                    } else if d == '.' && !dot_seen {
-                        dot_seen = true;
-                        chars.next();
-                        if matches!(chars.peek(), Some(&next) if next.is_ascii_digit()) {
-                            num.push('.');
-                        } else {
-                            tokens.push(Token::Number(num.parse().unwrap()));
-                            tokens.push(Token::Dot);
-                            continue;
-                        }
-                    } else {
-                        break;
-                    }
-                }
-
-                let parsed = num.parse().unwrap();
-                if test {
-                    tokens.push(Token::TestNumber(num, parsed));
-                } else {
-                    tokens.push(Token::Number(parsed));
-                }
-            }
-
-            // Strings
-            '"' => {
-                let mut s = String::new();
-                let mut unterminated = true;
-
-                while let Some(ch) = chars.next() {
-                    if ch == '"' {
-                        unterminated = false;
-                        break;
-                    }
-                    if ch == '\n' {
-                        line += 1;
-                    }
-                    s.push(ch);
-                }
-
-                if unterminated {
-                    eprintln!("[line {}] Error: Unterminated string.", line);
-                    exit_code = ExitCode::SyntaxError;
-                } else {
-                    tokens.push(Token::String(s));
-                }
-            }
-
-            // Whitespace
-            '\n' => line += 1,
-            ' ' | '\t' | '\r' => {}
-
-            // Grouping / punctuation
-            '(' => tokens.push(Token::LeftParen),
-            ')' => tokens.push(Token::RightParen),
-            '{' => tokens.push(Token::LeftBrace),
-            '}' => tokens.push(Token::RightBrace),
-            ',' => tokens.push(Token::Comma),
-            '.' => tokens.push(Token::Dot),
-            ';' => tokens.push(Token::Semicolon),
-
-            // Relational & assignment
-            '!' | '<' | '>' | '=' => {
-                let next_eq = matches!(chars.peek(), Some(&'='));
-                if next_eq {
-                    chars.next();
-                }
-
-                use Token::*;
-                tokens.push(match (c, next_eq) {
-                    ('=', true) => EqualEqual,
-                    ('=', false) => Equal,
-                    ('!', true) => BangEqual,
-                    ('!', false) => Bang,
-                    ('<', true) => LessEqual,
-                    ('<', false) => Less,
-                    ('>', true) => GreaterEqual,
-                    ('>', false) => Greater,
-                    _ => unreachable!(),
-                });
-            }
-
-            // Arithmetic & Comments
-            '+' => tokens.push(Token::Plus),
-            '-' => tokens.push(Token::Minus),
-            '*' => tokens.push(Token::Star),
-            '/' => match chars.peek() {
-                Some('/') => {
-                    chars.by_ref().take_while(|&ch| ch != '\n').for_each(drop);
-                    line += 1;
-                }
-                Some('*') => {
-                    chars.next();
-                    let mut prev = ' ';
-                    while let Some(ch) = chars.next() {
-                        if prev == '*' && ch == '/' {
-                            break;
-                        }
-                        if ch == '\n' {
-                            line += 1;
-                        }
-                        prev = ch;
-                    }
-                }
-                _ => tokens.push(Token::Slash),
-            },
-
-            _ => {
-                eprintln!("[line {}] Error: Unexpected character: {}", line, c);
-                exit_code = ExitCode::SyntaxError;
-            }
+impl<'a> Scanner<'a> {
+    pub fn new(src: &'a str) -> Self {
+        Scanner {
+            src,
+            chars: src.chars().peekable(),
+            line: 1,
         }
     }
 
-    tokens.push(Token::EOF);
-    (tokens, exit_code)
+    /// Main scanning entry. `test` controls whether `TestNumber` tokens are emitted.
+    pub fn scan_tokens(&mut self, test: bool) -> (Vec<Token>, ExitCode) {
+        let mut tokens = Vec::new();
+        let mut exit_code = ExitCode::Success;
+
+        while let Some(&ch) = self.chars.peek() {
+            match ch {
+                // whitespace handling
+                ' ' | '\t' | '\r' => {
+                    self.chars.next();
+                }
+                '\n' => {
+                    self.line += 1;
+                    self.chars.next();
+                }
+
+                // identifiers & keywords
+                'a'..='z' | 'A'..='Z' | '_' => {
+                    let ident = self.read_identifier();
+                    let token = Token::from_keyword(&ident).unwrap_or(Token::Identifier(ident));
+                    tokens.push(token);
+                }
+
+                // numbers
+                '0'..='9' => {
+                    let (lexeme, parsed) = self.read_number();
+                    match parsed {
+                        Ok(num) => {
+                            if test {
+                                tokens.push(Token::TestNumber(lexeme, num));
+                            } else {
+                                tokens.push(Token::Number(num));
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("[line {}] Error: {}", self.line, e);
+                            exit_code = ExitCode::SyntaxError;
+                            // skip the bad number characters to avoid infinite loop
+                        }
+                    }
+                }
+
+                // strings
+                '"' => {
+                    self.chars.next(); // consume opening quote
+                    match self.read_string() {
+                        Ok(s) => tokens.push(Token::String(s)),
+                        Err(msg) => {
+                            eprintln!("[line {}] Error: {}", self.line, msg);
+                            exit_code = ExitCode::SyntaxError;
+                        }
+                    }
+                }
+
+                // single/double char tokens
+                '(' => {
+                    tokens.push(Token::LeftParen);
+                    self.chars.next();
+                }
+                ')' => {
+                    tokens.push(Token::RightParen);
+                    self.chars.next();
+                }
+                '{' => {
+                    tokens.push(Token::LeftBrace);
+                    self.chars.next();
+                }
+                '}' => {
+                    tokens.push(Token::RightBrace);
+                    self.chars.next();
+                }
+                ',' => {
+                    tokens.push(Token::Comma);
+                    self.chars.next();
+                }
+                '.' => {
+                    tokens.push(Token::Dot);
+                    self.chars.next();
+                }
+                ';' => {
+                    tokens.push(Token::Semicolon);
+                    self.chars.next();
+                }
+                '+' => {
+                    tokens.push(Token::Plus);
+                    self.chars.next();
+                }
+                '-' => {
+                    tokens.push(Token::Minus);
+                    self.chars.next();
+                }
+                '*' => {
+                    tokens.push(Token::Star);
+                    self.chars.next();
+                }
+
+                // slash could be comment or operator
+                '/' => {
+                    self.chars.next(); // consume '/'
+                    if let Some(&next) = self.chars.peek() {
+                        if next == '/' {
+                            // line comment: consume until newline (or EOF)
+                            self.chars.next(); // consume second '/'
+                            while self.chars.peek() != Some(&'\n') {
+                                self.chars.next();
+                            }
+                        } else if next == '*' {
+                            // block comment: consume '/*' ... '*/'
+                            self.chars.next(); // consume '*'
+                            if let Err(msg) = self.read_block_comment() {
+                                eprintln!("[line {}] Error: {}", self.line, msg);
+                                exit_code = ExitCode::SyntaxError;
+                            }
+                        } else {
+                            tokens.push(Token::Slash);
+                        }
+                    } else {
+                        tokens.push(Token::Slash);
+                    }
+                }
+
+                // relational/equality/assignment operators: ! = < >
+                '!' | '=' | '<' | '>' => {
+                    let op = ch;
+                    self.chars.next();
+                    let is_eq = matches!(self.chars.peek(), Some('='));
+                    if is_eq {
+                        self.chars.next();
+                    }
+                    use Token::*;
+                    let tok = match (op, is_eq) {
+                        ('=', true) => EqualEqual,
+                        ('=', false) => Equal,
+                        ('!', true) => BangEqual,
+                        ('!', false) => Bang,
+                        ('<', true) => LessEqual,
+                        ('<', false) => Less,
+                        ('>', true) => GreaterEqual,
+                        ('>', false) => Greater,
+                        _ => unreachable!(),
+                    };
+                    tokens.push(tok);
+                }
+
+                _ => {
+                    eprintln!("[line {}] Error: Unexpected character: {}", self.line, ch);
+                    exit_code = ExitCode::SyntaxError;
+                    self.chars.next();
+                }
+            }
+        }
+
+        tokens.push(Token::EOF);
+        (tokens, exit_code)
+    }
+
+    /// Read an identifier (or keyword) starting at the current position.
+    fn read_identifier(&mut self) -> String {
+        let mut buf = String::new();
+        while let Some(&c) = self.chars.peek() {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                buf.push(c);
+                self.chars.next();
+            } else {
+                break;
+            }
+        }
+        buf
+    }
+
+    /// Read a numeric literal and return (lexeme, parse_result).
+    ///
+    /// This supports integer and fractional numbers (e.g., 123, 123.45).
+    /// It does not accept leading '.' numbers like `.5`.
+    fn read_number(&mut self) -> (String, Result<f64, String>) {
+        let mut buf = String::new();
+        // integer part
+        while let Some(&c) = self.chars.peek() {
+            if c.is_ascii_digit() {
+                buf.push(c);
+                self.chars.next();
+            } else {
+                break;
+            }
+        }
+
+        // fractional part
+        if let Some(&'.') = self.chars.peek() {
+            // peek next to ensure it's followed by a digit; otherwise treat '.' as a separate token.
+            // save position by checking next-next char
+            let mut clone_iter = self.chars.clone();
+            clone_iter.next(); // consume '.'
+            if let Some(&next_ch) = clone_iter.peek() {
+                if next_ch.is_ascii_digit() {
+                    // consume '.' and fraction
+                    buf.push('.');
+                    self.chars.next(); // consume '.'
+                    while let Some(&c) = self.chars.peek() {
+                        if c.is_ascii_digit() {
+                            buf.push(c);
+                            self.chars.next();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        match buf.parse::<f64>() {
+            Ok(n) => (buf, Ok(n)),
+            Err(_) => (
+                buf.clone(),
+                Err(format!("Invalid number literal '{}'", buf)),
+            ),
+        }
+    }
+
+    /// Read a string literal (stops at closing '"'). Returns error message on unterminated.
+    fn read_string(&mut self) -> Result<String, String> {
+        let mut buf = String::new();
+        while let Some(c) = self.chars.next() {
+            if c == '"' {
+                return Ok(buf);
+            }
+            if c == '\n' {
+                self.line += 1;
+            }
+            buf.push(c);
+        }
+        Err("Unterminated string.".into())
+    }
+
+    /// Read a block comment `/* ... */`. Tracks newlines. Returns Err on unterminated.
+    fn read_block_comment(&mut self) -> Result<(), String> {
+        let mut prev = '\0';
+        while let Some(c) = self.chars.next() {
+            if prev == '*' && c == '/' {
+                return Ok(());
+            }
+            if c == '\n' {
+                self.line += 1;
+            }
+            prev = c;
+        }
+        Err("Unterminated block comment.".into())
+    }
+}
+
+pub fn tokenize(src: &str, test: bool) -> (Vec<Token>, ExitCode) {
+    let mut scanner = Scanner::new(src);
+    scanner.scan_tokens(test)
 }
 
 impl fmt::Display for Token {
