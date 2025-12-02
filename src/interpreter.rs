@@ -172,9 +172,26 @@ impl Interpreter {
                 // Step 1: evaluate superclass (if any)
                 let super_class_value: Option<Rc<LoxClass>> = if let Some(super_expr) = &super_class
                 {
-                    match self.evaluate(super_expr)? {
+                    let expr = self.evaluate(super_expr)?;
+                    match expr {
                         LiteralValue::Class(rc) => Some(rc),
-                        _ => return Err(RuntimeError::syntax("Superclass must be a class.")),
+                        LiteralValue::Callable(_)
+                        | LiteralValue::Instance(_)
+                        | LiteralValue::String(_)
+                        | LiteralValue::Number(_)
+                        | LiteralValue::Bool(_) => {
+                            return Err(RuntimeError::generic("Super class must be a class"))
+                        }
+                        _ => {
+                            if let Expr::Variable(c) = super_expr.as_ref() {
+                                if c == name {
+                                    return Err(RuntimeError::syntax(
+                                        "A class cannot inherit itself.",
+                                    ));
+                                }
+                            }
+                            return Err(RuntimeError::syntax("Super class must be a class"));
+                        }
                     }
                 } else {
                     None
