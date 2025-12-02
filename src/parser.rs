@@ -101,6 +101,7 @@ pub struct Parser {
     tokens: Vec<Token>,
     current: usize,
     in_class: bool,
+    in_class_has_super: bool,
 }
 
 impl Parser {
@@ -109,6 +110,7 @@ impl Parser {
             tokens,
             current: 0,
             in_class: false,
+            in_class_has_super: false,
         }
     }
 
@@ -231,11 +233,14 @@ impl Parser {
         // Body
         self.consume(TokenKind::LeftBrace, "Expect '{' before class body.")?;
         self.in_class = true;
+        self.in_class_has_super = super_class.is_some();
+
         let mut methods = Vec::new();
         while !self.check_kind(TokenKind::RightBrace) && !self.is_at_end() {
             methods.push(self.fun_declaration()?);
         }
         self.in_class = false;
+        self.in_class_has_super = false;
         self.consume(TokenKind::RightBrace, "Expect '}' after class body.")?;
 
         Ok(Stmt::Class {
@@ -547,6 +552,15 @@ impl Parser {
                 Ok(Expr::This)
             }
             Some(Token::Super) => {
+                if !self.in_class {
+                    return Err(ParseError::from("Cannot use 'super' outside of a class."));
+                }
+                if !self.in_class_has_super {
+                    return Err(ParseError::from(
+                        "Cannot use 'super' in a class with no superclass.",
+                    ));
+                }
+
                 // expect .method
                 self.consume(TokenKind::Dot, "Expect '.' after super.")?;
                 let next = self.advance().ok_or_else(|| {
