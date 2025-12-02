@@ -15,6 +15,7 @@ mod natives;
 mod parser;
 mod tokenizer;
 mod value;
+mod debug_guard;
 
 use crate::error::RuntimeError;
 use crate::interpreter::Interpreter;

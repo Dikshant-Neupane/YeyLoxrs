@@ -2,6 +2,8 @@
 //!
 //! This module implements runtime objects that also act as callables by implementing the `crate::value::LoxCallable` trait.
 
+use crate::debug;
+use crate::debug_guard::DEBUG_MODE;
 use crate::error::RuntimeError;
 use crate::interpreter::Interpreter;
 use crate::tokenizer::Token;
@@ -123,12 +125,11 @@ impl LoxCallable for BoundMethod {
             }
             Err(RuntimeError::Return(val)) => {
                 if self.name() == "init" && val != LiteralValue::Nil {
-                    Err(RuntimeError::syntax(
+                    return Err(RuntimeError::syntax(
                         "Can't return a value from an initializer.",
-                    ))
-                } else {
-                    Ok(val)
-                }
+                    ));
+                };
+                Ok(val)
             }
             Err(e) => Err(e),
         }
@@ -224,6 +225,11 @@ pub struct Instance {
 
 impl Instance {
     pub fn get(&self, name: &str) -> Option<LiteralValue> {
+        debug!(
+            "DBG: Instance::get on instance of {} asking for '{}'",
+            self.class.name, name
+        );
+
         // instance fields have priority
         if let Some(v) = self.fields.borrow().get(name) {
             return Some(v.clone());

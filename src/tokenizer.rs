@@ -206,7 +206,7 @@ impl<'a> Scanner<'a> {
                         if next == '/' {
                             // line comment: consume until newline (or EOF)
                             self.chars.next(); // consume second '/'
-                            while self.chars.peek() != Some(&'\n') {
+                            while !matches!(self.chars.peek(), Some(&'\n') | None) {
                                 self.chars.next();
                             }
                         } else if next == '*' {
@@ -280,14 +280,7 @@ impl<'a> Scanner<'a> {
     fn read_number(&mut self) -> (String, Result<f64, String>) {
         let mut buf = String::new();
         // integer part
-        while let Some(&c) = self.chars.peek() { // TODO: do something about these duplicate blocks
-            if c.is_ascii_digit() {
-                buf.push(c);
-                self.chars.next();
-            } else {
-                break;
-            }
-        }
+        self.consume_digits(&mut buf);
 
         // fractional part
         if let Some(&'.') = self.chars.peek() {
@@ -300,14 +293,7 @@ impl<'a> Scanner<'a> {
                     // consume '.' and fraction
                     buf.push('.');
                     self.chars.next(); // consume '.'
-                    while let Some(&c) = self.chars.peek() {
-                        if c.is_ascii_digit() {
-                            buf.push(c);
-                            self.chars.next();
-                        } else {
-                            break;
-                        }
-                    }
+                    self.consume_digits(&mut buf);
                 }
             }
         }
@@ -321,7 +307,17 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    /// Read a string literal (stops at closing '"'). Returns error message on unterminated.
+    fn consume_digits(&mut self, buf: &mut String) {
+        while let Some(&c) = self.chars.peek() {
+            if c.is_ascii_digit() {
+                buf.push(c);
+                self.chars.next();
+            } else {
+                break;
+            }
+        }
+    }
+
     fn read_string(&mut self) -> Result<String, String> {
         let mut buf = String::new();
         while let Some(c) = self.chars.next() {

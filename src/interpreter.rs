@@ -1,10 +1,11 @@
 //! Interpreter + Environment for the Lox language.
 
 use crate::ast::{Expr, LoxClass, LoxFunction, Stmt};
+use crate::debug_guard::DEBUG_MODE;
 use crate::error::RuntimeError;
-use crate::natives;
 use crate::tokenizer::Token;
 use crate::value::{LiteralValue, LoxCallable};
+use crate::{debug, natives};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -367,11 +368,19 @@ impl Interpreter {
 
             Expr::Call { callee, arguments } => {
                 let callee_val = self.evaluate(callee)?;
+                debug!(
+                    "DBG: Expr::Call entering. Callee={:?} (ast: {}), #args={}",
+                    callee_val,
+                    callee.to_string(),
+                    arguments.len()
+                );
+
                 let mut arg_vals = Vec::new();
                 for a in arguments {
                     arg_vals.push(self.evaluate(a)?);
                 }
 
+                debug!("DBG: About to dispatch call for callee_val type");
                 match callee_val {
                     LiteralValue::Callable(f) => {
                         if arg_vals.len() != f.arity() {
