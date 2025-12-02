@@ -5,7 +5,7 @@
 use crate::debug;
 use crate::debug_guard::DEBUG_MODE;
 use crate::error::RuntimeError;
-use crate::interpreter::Interpreter;
+use crate::interpreter::{Environment, Interpreter};
 use crate::tokenizer::Token;
 use crate::value::{CallResult, LiteralValue, LoxCallable};
 use std::cell::RefCell;
@@ -27,7 +27,7 @@ pub struct LoxFunction {
     pub name: String,
     pub params: Vec<String>,
     pub body: Vec<Stmt>,
-    pub closure: Rc<RefCell<crate::interpreter::Environment>>,
+    pub closure: Rc<RefCell<Environment>>,
 }
 
 impl LoxFunction {
@@ -66,7 +66,7 @@ impl LoxCallable for LoxFunction {
 
     fn call(&self, interpreter: &mut Interpreter, args: &[LiteralValue]) -> CallResult {
         // Create a new environment enclosed by the function's closure.
-        let env = crate::interpreter::Environment::enclosed(Rc::clone(&self.closure));
+        let env = Environment::enclosed(Rc::clone(&self.closure));
 
         // Bind parameters into the new env.
         for (param, arg) in self.params.iter().zip(args.iter().cloned()) {
@@ -102,7 +102,7 @@ impl LoxCallable for BoundMethod {
 
     fn call(&self, interpreter: &mut Interpreter, args: &[LiteralValue]) -> CallResult {
         // New environment enclosed by the method's closure
-        let env = crate::interpreter::Environment::enclosed(Rc::clone(&self.method.closure));
+        let env = Environment::enclosed(Rc::clone(&self.method.closure));
 
         // Define `this` in the environment so method body can access it
         env.borrow_mut().define(

@@ -65,6 +65,32 @@ impl Environment {
         }
         Err(RuntimeError::UndefinedVariable(name.to_string()))
     }
+
+    /// Create a deep *shallow-clone* snapshot of the environment chain.
+    /// Each Environment in the returned chain has a cloned `values` HashMap, and `enclosing` points to the snapshot of the parent.
+    ///
+    /// This gives a snapshot of current bindings so closures see the binding state at function creation time.
+    ///
+    /// NOTE: Better way to do this by creating a Resolver for the Parser.
+    pub fn snapshot(env_rc: &Rc<RefCell<Environment>>) -> Rc<RefCell<Environment>> {
+        // recursively clone enclosing chain first (so we rebuild from the top)
+        fn clone_chain(e: &Rc<RefCell<Environment>>) -> Rc<RefCell<Environment>> {
+            let enclosing_snapshot = match &e.borrow().enclosing {
+                Some(parent_rc) => Some(clone_chain(parent_rc)),
+                None => None,
+            };
+
+            // clone current level's values
+            let values_clone = e.borrow().values.clone();
+
+            Rc::new(RefCell::new(Environment {
+                values: values_clone,
+                enclosing: enclosing_snapshot,
+            }))
+        }
+
+        clone_chain(env_rc)
+    }
 }
 
 pub struct Interpreter {
@@ -147,15 +173,16 @@ impl Interpreter {
             }
 
             Stmt::Function { name, params, body } => {
-                self.env.borrow_mut().define(
-                    name.clone(),
-                    LiteralValue::Callable(Rc::new(LoxFunction {
-                        name: name.clone(),
-                        params: params.clone(),
-                        body: body.clone(),
-                        closure: Rc::clone(&self.env),
-                    })),
-                );
+                let closure_snapshot = Environment::snapshot(&self.env);
+
+                let func = Rc::new(LoxFunction {
+                    name: name.clone(),
+                    params: params.clone(),
+                    body: body.clone(),
+                    closure: closure_snapshot,
+                });
+
+                self.env.borrow_mut().define(name.clone(), LiteralValue::Callable(func));
                 Ok(())
             }
 
