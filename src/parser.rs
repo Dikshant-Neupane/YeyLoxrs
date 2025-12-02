@@ -216,6 +216,18 @@ impl Parser {
             return Err(ParseError::from("Expect class name after 'class'."));
         };
 
+        let super_class = if self.match_any_kinds(&[TokenKind::Less]) {
+            match self
+                .advance()
+                .ok_or_else(|| ParseError::from("Expect superclass name."))?
+            {
+                Token::Identifier(n) => Some(Box::new(Expr::Variable(n))),
+                _ => return Err(ParseError::from("Expect superclass name.")),
+            }
+        } else {
+            None
+        };
+
         // Body
         self.consume(TokenKind::LeftBrace, "Expect '{' before class body.")?;
         self.in_class = true;
@@ -228,7 +240,7 @@ impl Parser {
 
         Ok(Stmt::Class {
             name,
-            super_class: None,
+            super_class,
             methods,
         })
     }

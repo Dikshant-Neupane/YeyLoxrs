@@ -4,7 +4,7 @@
 //! - `LiteralValue`: the runtime values the interpreter manipulates
 //! - `LoxCallable` trait: behavior for callable objects (native functions, user-defined functions, classes, bound methods)
 
-use crate::ast::CallableType;
+use crate::ast::{CallableType, Instance, LoxClass};
 use crate::error::RuntimeError;
 use crate::interpreter::Interpreter;
 use std::fmt;
@@ -49,7 +49,10 @@ pub enum LiteralValue {
     Number(f64),
     String(String),
     Bool(bool),
-    Instance(Rc<crate::ast::Instance>),
+    Instance(Rc<Instance>),
+    /// Explicit Class variant so classes can be stored directly in the environment.
+    Class(Rc<LoxClass>),
+    /// functions, bound methods, natives
     Callable(Rc<dyn LoxCallable>),
     Nil,
 }
@@ -67,6 +70,7 @@ impl fmt::Display for LiteralValue {
             }
             LiteralValue::String(s) => write!(f, "{}", s),
             LiteralValue::Instance(inst) => write!(f, "{} instance", inst.class.name),
+            LiteralValue::Class(class) => write!(f, "{}", class.name),
             LiteralValue::Callable(c) => match c.call_type() {
                 CallableType::Class => write!(f, "{}", c.name()),
                 CallableType::Fun | CallableType::Native | CallableType::BoundMethod => {
@@ -93,6 +97,7 @@ impl PartialEq for LiteralValue {
             (Bool(a), Bool(b)) => a == b,
             (Nil, Nil) => true,
             (Instance(a), Instance(b)) => Rc::ptr_eq(a, b),
+            (Class(a), Class(b)) => Rc::ptr_eq(a, b),
             (Callable(a), Callable(b)) => Rc::ptr_eq(a, b),
             _ => false,
         }
@@ -106,6 +111,7 @@ impl LiteralValue {
             LiteralValue::String(_) => "string",
             LiteralValue::Bool(_) => "bool",
             LiteralValue::Instance(_) => "instance",
+            LiteralValue::Class(_) => "class",
             LiteralValue::Callable(_) => "callable",
             LiteralValue::Nil => "nil",
         }

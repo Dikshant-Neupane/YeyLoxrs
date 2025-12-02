@@ -160,9 +160,37 @@ impl Interpreter {
 
             Stmt::Class {
                 name,
-                super_class: _super,
+                super_class,
                 methods,
             } => {
+                // Step 0: define the class name in env with a placeholder so methods can reference it.
+                self.env
+                    .borrow_mut()
+                    .define(name.clone(), LiteralValue::Nil);
+
+                // Step 1: evaluate superclass (if any)
+                let super_class_value: Option<Rc<LoxClass>> = if let Some(super_expr) = &super_class
+                {
+                    match self.evaluate(super_expr)? {
+                        LiteralValue::Class(rc) => Some(rc),
+                        _ => return Err(RuntimeError::generic("Superclass must be a class.")),
+                    }
+                } else {
+                    None
+                };
+
+                // Step 2: If there's a superclass, make a new nested env and bind `super` so methods can use it.
+                let previous_env = Rc::clone(&self.env);
+                let mut has_super = false;
+                if super_class.is_some() {
+                    let new_env = Environment::enclosed(Rc::clone(&self.env));
+                    let sup_val = self.evaluate(super_class.as_ref().unwrap())?;
+                    new_env.borrow_mut().define("super".to_string(), sup_val);
+                    // Switch interpreter env to the new one for method creation
+                    self.env = new_env;
+                    has_super = true;
+                }
+
                 let mut methods_map: HashMap<String, Rc<LoxFunction>> = HashMap::new();
                 for m in methods.iter() {
                     if let Stmt::Function {
@@ -183,20 +211,22 @@ impl Interpreter {
                     } else {
                         // TODO: Error from the interpreter itself
                         // ignore non-function members
-                        // (could be a parse-time error in a stricter implementation)
+                        // (could be a parse-time error)
                     }
                 }
 
                 let class = LoxClass {
                     name: name.clone(),
-                    super_class: None,
+                    super_class: super_class_value,
                     methods: methods_map,
                 };
-                let class_rc = Rc::new(class);
-                let callable: Rc<dyn LoxCallable> = Rc::clone(&class_rc) as Rc<dyn LoxCallable>;
                 self.env
                     .borrow_mut()
-                    .define(name.clone(), LiteralValue::Callable(callable));
+                    .define(name.clone(), LiteralValue::Class(Rc::new(class)));
+
+                if has_super {
+                    self.env = previous_env;
+                }
                 Ok(())
             }
 
@@ -342,20 +372,31 @@ impl Interpreter {
                     arg_vals.push(self.evaluate(a)?);
                 }
 
-                if let LiteralValue::Callable(f) = callee_val {
-                    if arg_vals.len() != f.arity() {
-                        return Err(RuntimeError::generic(format!(
-                            "Expected {} arguments but got {}.",
-                            f.arity(),
-                            arg_vals.len()
-                        )));
+                match callee_val {
+                    LiteralValue::Callable(f) => {
+                        if arg_vals.len() != f.arity() {
+                            return Err(RuntimeError::generic(format!(
+                                "Expected {} arguments but got {}.",
+                                f.arity(),
+                                arg_vals.len()
+                            )));
+                        }
+                        f.call(self, &arg_vals)
                     }
-                    // call callable (native or user)
-                    f.call(self, &arg_vals)
-                } else {
-                    Err(RuntimeError::generic(
+                    LiteralValue::Class(class_rc) => {
+                        if arg_vals.len() != class_rc.arity() {
+                            return Err(RuntimeError::generic(format!(
+                                "Expected {} arguments but got {}.",
+                                class_rc.arity(),
+                                arg_vals.len()
+                            )));
+                        }
+                        // call the class constructor/initializer
+                        class_rc.call(self, &arg_vals)
+                    }
+                    _ => Err(RuntimeError::generic(
                         "Can only call functions and classes.",
-                    ))
+                    )),
                 }
             }
 
