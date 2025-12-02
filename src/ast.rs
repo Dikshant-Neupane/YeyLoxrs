@@ -116,19 +116,17 @@ impl LoxCallable for BoundMethod {
         // Execute the method body
         match interpreter.execute_block(&self.method.body, env) {
             Ok(v) => {
-                // If this is an initializer and returned non-nil
-                if self.name() == "init" && v != LiteralValue::Nil {
-                    return Err(RuntimeError::generic(
-                        "Can't return a value from an initializer.",
-                    ));
+                if self.name() == "init" {
+                    return Ok(LiteralValue::Instance(Rc::clone(&self.receiver)));
                 }
                 Ok(v)
             }
             Err(RuntimeError::Return(val)) => {
-                // TODO: Fix init states
-                // Initializer semantics: if init returns, return instance instead
-                if self.name() == "init" {
-                    Ok(LiteralValue::Instance(Rc::clone(&self.receiver)))
+                if self.name() == "init" && val != LiteralValue::Nil {
+                    println!("hi2");
+                    Err(RuntimeError::generic(
+                        "Can't return a value from an initializer.",
+                    ))
                 } else {
                     Ok(val)
                 }
