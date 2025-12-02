@@ -174,7 +174,7 @@ impl Interpreter {
                 {
                     match self.evaluate(super_expr)? {
                         LiteralValue::Class(rc) => Some(rc),
-                        _ => return Err(RuntimeError::generic("Superclass must be a class.")),
+                        _ => return Err(RuntimeError::syntax("Superclass must be a class.")),
                     }
                 } else {
                     None
