@@ -183,6 +183,7 @@ impl Interpreter {
                             return Err(RuntimeError::generic("Super class must be a class"))
                         }
                         _ => {
+                            // Make this better
                             if let Expr::Variable(c) = super_expr.as_ref() {
                                 if c == name {
                                     return Err(RuntimeError::syntax(
@@ -463,7 +464,38 @@ impl Interpreter {
 
             Expr::This => self.env.borrow().get("this"),
 
-            Expr::Super { .. } => Err(RuntimeError::generic("`super` not implemented yet.")),
+            Expr::Super { method } => {
+                let super_class_rc =
+                    match match self.env.borrow().get("super") {
+                        Ok(v) => v,
+                        Err(e) => return Err(e),
+                    } {
+                        LiteralValue::Class(rc) => rc,
+                        _ => return Err(RuntimeError::generic(
+                            "`super` must refer to a class (store classes as LiteralValue::Class).",
+                        )),
+                    };
+
+                let receiver_rc = match self.env.borrow().get("this").map_err(|_| {
+                    RuntimeError::generic("`this` is not available when using 'super'.")
+                })? {
+                    LiteralValue::Instance(rc) => rc,
+                    _ => return Err(RuntimeError::generic("`this` must be an instance.")),
+                };
+
+                // Find the method on the superclass (walks super chain)
+                if let Some(method_fn) = super_class_rc.find_method(&method) {
+                    // Bind the method to the *current* receiver and return it.
+                    Ok(LiteralValue::Callable(
+                        method_fn.bind(Rc::clone(&receiver_rc)),
+                    ))
+                } else {
+                    Err(RuntimeError::generic(format!(
+                        "Undefined superclass method '{}'.",
+                        method
+                    )))
+                }
+            }
         }
     }
 
