@@ -209,7 +209,6 @@ impl Interpreter {
                             }),
                         );
                     } else {
-                        // TODO: Error from the interpreter itself
                         // ignore non-function members
                         // (could be a parse-time error)
                     }
@@ -220,13 +219,14 @@ impl Interpreter {
                     super_class: super_class_value,
                     methods: methods_map,
                 };
-                self.env
-                    .borrow_mut()
-                    .define(name.clone(), LiteralValue::Class(Rc::new(class)));
 
                 if has_super {
                     self.env = previous_env;
                 }
+
+                self.env
+                    .borrow_mut()
+                    .define(name.clone(), LiteralValue::Class(Rc::new(class)));
                 Ok(())
             }
 
