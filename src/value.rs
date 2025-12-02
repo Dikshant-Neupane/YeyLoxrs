@@ -104,20 +104,6 @@ impl PartialEq for LiteralValue {
     }
 }
 
-impl LiteralValue {
-    pub fn type_name(&self) -> &'static str {
-        match self {
-            LiteralValue::Number(_) => "number",
-            LiteralValue::String(_) => "string",
-            LiteralValue::Bool(_) => "bool",
-            LiteralValue::Instance(_) => "instance",
-            LiteralValue::Class(_) => "class",
-            LiteralValue::Callable(_) => "callable",
-            LiteralValue::Nil => "nil",
-        }
-    }
-}
-
 impl From<f64> for LiteralValue {
     fn from(v: f64) -> Self {
         LiteralValue::Number(v)
