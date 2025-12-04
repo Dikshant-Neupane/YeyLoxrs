@@ -7,8 +7,7 @@ use crate::error::ParseError;
 use crate::tokenizer::Token;
 use crate::value::LiteralValue;
 
-/// We create a TokenKind enum to compare token *kinds* without caring about
-/// variant payloads (e.g., Identifier(String) vs Identifier("x")).
+/// We create a TokenKind enum to compare token *kinds* without caring about variant payloads (e.g., Identifier(String) vs Identifier("x")).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TokenKind {
     Identifier,
@@ -100,6 +99,7 @@ fn kind_of(token: &Token) -> TokenKind {
 pub struct Parser {
     tokens: Vec<Token>,
     current: usize,
+    expr_id_counter: usize,
     in_class: bool,
     in_class_has_super: bool,
 }
@@ -109,6 +109,7 @@ impl Parser {
         Self {
             tokens,
             current: 0,
+            expr_id_counter: 0,
             in_class: false,
             in_class_has_super: false,
         }
@@ -223,7 +224,10 @@ impl Parser {
                 .advance()
                 .ok_or_else(|| ParseError::from("Expect superclass name."))?
             {
-                Token::Identifier(n) => Some(Box::new(Expr::Variable(n))),
+                Token::Identifier(n) => Some(Box::new(Expr::Variable {
+                    id: self.next_expr_id(),
+                    name: n,
+                })),
                 _ => return Err(ParseError::from("Expect superclass name.")),
             }
         } else {
@@ -373,7 +377,11 @@ impl Parser {
             let value = self.parse_assignment()?; // right associative
 
             match expr {
-                Expr::Variable(name) => Ok(Expr::Assign(name, Box::new(value))),
+                Expr::Variable { id, name } => Ok(Expr::Assign {
+                    id,
+                    name,
+                    value: Box::new(value),
+                }),
                 Expr::Get { object, property } => Ok(Expr::Set {
                     object,
                     property,
@@ -573,7 +581,10 @@ impl Parser {
                     )),
                 }
             }
-            Some(Token::Identifier(id)) => Ok(Expr::Variable(id)),
+            Some(Token::Identifier(name)) => Ok(Expr::Variable {
+                id: self.next_expr_id(),
+                name,
+            }),
             other => Err(ParseError::from(format!(
                 "Unexpected token during parse: {:?}",
                 other
@@ -652,5 +663,11 @@ impl Parser {
 
     fn is_at_end(&self) -> bool {
         matches!(self.peek(), Some(Token::EOF))
+    }
+
+    fn next_expr_id(&mut self) -> usize {
+        let id = self.expr_id_counter;
+        self.expr_id_counter += 1;
+        id
     }
 }

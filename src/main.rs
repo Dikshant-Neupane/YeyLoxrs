@@ -9,13 +9,14 @@
 //! This file maps internal `ParseError` and `RuntimeError` to `ExitCode` values so the process exit codes are consistent.
 
 mod ast;
+mod debug_guard;
 mod error;
 mod interpreter;
 mod natives;
 mod parser;
+mod resolver;
 mod tokenizer;
 mod value;
-mod debug_guard;
 
 use crate::error::RuntimeError;
 use crate::interpreter::Interpreter;
@@ -85,7 +86,13 @@ fn run(file_contents: &str) -> ExitCode {
         }
     };
 
+    let mut resolver = resolver::Resolver::new();
+    if let Err(e) = resolver.resolve_statements(&statements) {
+        return e.to_exit_code();
+    }
+
     let mut interpreter = Interpreter::new();
+    interpreter.locals = resolver.locals;
     for stmt in statements {
         match interpreter.execute(&stmt) {
             Ok(()) => continue,

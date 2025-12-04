@@ -276,8 +276,15 @@ impl fmt::Debug for Instance {
 #[derive(Clone, Debug)]
 pub enum Expr {
     Literal(LiteralValue),
-    Variable(String),
-    Assign(String, Box<Expr>),
+    Variable {
+        id: usize,
+        name: String,
+    },
+    Assign {
+        id: usize,
+        name: String,
+        value: Box<Expr>,
+    },
     Logical {
         left: Box<Expr>,
         operator: Token,
@@ -347,8 +354,12 @@ impl fmt::Display for Expr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Expr::Literal(val) => write!(f, "{}", val),
-            Expr::Variable(name) => write!(f, "(var {})", name),
-            Expr::Assign(name, value) => write!(f, "(assign {} {})", name, value),
+            Expr::Variable { id: _id, name } => write!(f, "(var {})", name),
+            Expr::Assign {
+                id: _id,
+                name,
+                value,
+            } => write!(f, "(assign {} {})", name, value),
             Expr::Grouping(expr) => write!(f, "(group {})", expr),
             Expr::Unary { operator, right } => write!(f, "({} {})", operator.minimal(), right),
             Expr::Binary {

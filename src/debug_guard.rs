@@ -1,7 +1,6 @@
-// src/debug_guard.rs
-use std::sync::atomic::{AtomicUsize, Ordering};
+// use std::sync::atomic::{AtomicUsize, Ordering};
 
-static CALL_COUNT: AtomicUsize = AtomicUsize::new(0);
+// static CALL_COUNT: AtomicUsize = AtomicUsize::new(0);
 pub const DEBUG_MODE: bool = false;
 
 #[macro_export]
@@ -13,9 +12,9 @@ macro_rules! debug {
     };
 }
 
-pub fn tick() {
-    let c = CALL_COUNT.fetch_add(1, Ordering::SeqCst) + 1;
-    if c > 10000 {
-        panic!("DEBUG: call count exceeded 10000 — likely infinite recursion");
-    }
-}
+// pub fn tick() {
+//     let c = CALL_COUNT.fetch_add(1, Ordering::SeqCst) + 1;
+//     if c > 10000 {
+//         panic!("DEBUG: call count exceeded 10000 — likely infinite recursion");
+//     }
+// }

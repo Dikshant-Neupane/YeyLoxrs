@@ -66,35 +66,73 @@ impl Environment {
         Err(RuntimeError::UndefinedVariable(name.to_string()))
     }
 
-    /// Create a deep *shallow-clone* snapshot of the environment chain.
-    /// Each Environment in the returned chain has a cloned `values` HashMap, and `enclosing` points to the snapshot of the parent.
-    ///
-    /// This gives a snapshot of current bindings so closures see the binding state at function creation time.
-    ///
-    /// NOTE: Better way to do this by creating a Resolver for the Parser.
-    pub fn snapshot(env_rc: &Rc<RefCell<Environment>>) -> Rc<RefCell<Environment>> {
-        // recursively clone enclosing chain first (so we rebuild from the top)
-        fn clone_chain(e: &Rc<RefCell<Environment>>) -> Rc<RefCell<Environment>> {
-            let enclosing_snapshot = match &e.borrow().enclosing {
-                Some(parent_rc) => Some(clone_chain(parent_rc)),
-                None => None,
-            };
-
-            // clone current level's values
-            let values_clone = e.borrow().values.clone();
-
-            Rc::new(RefCell::new(Environment {
-                values: values_clone,
-                enclosing: enclosing_snapshot,
-            }))
+    /// Return the Rc to the ancestor `distance` levels up.
+    pub fn ancestor(env: Rc<RefCell<Environment>>, distance: usize) -> Rc<RefCell<Environment>> {
+        let mut env = env;
+        for _ in 0..distance {
+            let parent = env
+                .borrow()
+                .enclosing
+                .as_ref()
+                .expect("No enclosing env")
+                .clone();
+            env = parent;
         }
-
-        clone_chain(env_rc)
+        env
     }
+
+    /// Read a name at a given distance (0 = current env).
+    pub fn get_at(
+        env: Rc<RefCell<Environment>>,
+        distance: usize,
+        name: &str,
+    ) -> Option<LiteralValue> {
+        let ancestor = Environment::ancestor(env, distance);
+        let borrow = ancestor.borrow();
+        borrow.values.get(name).cloned()
+    }
+
+    /// Assign into an ancestor environment.
+    pub fn assign_at(
+        env: Rc<RefCell<Environment>>,
+        distance: usize,
+        name: &str,
+        val: LiteralValue,
+    ) {
+        let ancestor = Environment::ancestor(env, distance);
+        ancestor.borrow_mut().values.insert(name.to_string(), val);
+    }
+
+    // /// Create a deep *shallow-clone* snapshot of the environment chain.
+    // /// Each Environment in the returned chain has a cloned `values` HashMap, and `enclosing` points to the snapshot of the parent.
+    // ///
+    // /// This gives a snapshot of current bindings so closures see the binding state at function creation time.
+    // ///
+    // /// NOTE: Better way to do this by creating a Resolver for the Parser.
+    // pub fn snapshot(env_rc: &Rc<RefCell<Environment>>) -> Rc<RefCell<Environment>> {
+    //     // recursively clone enclosing chain first (so we rebuild from the top)
+    //     fn clone_chain(e: &Rc<RefCell<Environment>>) -> Rc<RefCell<Environment>> {
+    //         let enclosing_snapshot = match &e.borrow().enclosing {
+    //             Some(parent_rc) => Some(clone_chain(parent_rc)),
+    //             None => None,
+    //         };
+    //
+    //         // clone current level's values
+    //         let values_clone = e.borrow().values.clone();
+    //
+    //         Rc::new(RefCell::new(Environment {
+    //             values: values_clone,
+    //             enclosing: enclosing_snapshot,
+    //         }))
+    //     }
+    //
+    //     clone_chain(env_rc)
+    // }
 }
 
 pub struct Interpreter {
     env: Rc<RefCell<Environment>>,
+    pub(crate) locals: HashMap<usize, usize>, // Map from Expr id to distance by resolver
 }
 
 impl Interpreter {
@@ -103,7 +141,10 @@ impl Interpreter {
         let env = Environment::new();
         // register built-in native functions into globals
         natives::register_natives(&env);
-        Interpreter { env }
+        Self {
+            env,
+            locals: Default::default(),
+        }
     }
 
     /// Execute a single statement.
@@ -173,16 +214,18 @@ impl Interpreter {
             }
 
             Stmt::Function { name, params, body } => {
-                let closure_snapshot = Environment::snapshot(&self.env);
+                // let closure_snapshot = Environment::snapshot(&self.env);
 
                 let func = Rc::new(LoxFunction {
                     name: name.clone(),
                     params: params.clone(),
                     body: body.clone(),
-                    closure: closure_snapshot,
+                    closure: Rc::clone(&self.env),
                 });
 
-                self.env.borrow_mut().define(name.clone(), LiteralValue::Callable(func));
+                self.env
+                    .borrow_mut()
+                    .define(name.clone(), LiteralValue::Callable(func));
                 Ok(())
             }
 
@@ -211,8 +254,8 @@ impl Interpreter {
                         }
                         _ => {
                             // Make this better
-                            if let Expr::Variable(c) = super_expr.as_ref() {
-                                if c == name {
+                            if let Expr::Variable { id: _id, name: n } = super_expr.as_ref() {
+                                if n == name {
                                     return Err(RuntimeError::syntax(
                                         "A class cannot inherit itself.",
                                     ));
@@ -326,11 +369,26 @@ impl Interpreter {
         match expr {
             Expr::Literal(v) => Ok(v.clone()),
 
-            Expr::Variable(name) => self.env.borrow().get(name),
+            Expr::Variable { id, name } => {
+                if let Some(&dist) = self.locals.get(id) {
+                    if let Some(v) = Environment::get_at(Rc::clone(&self.env), dist, name) {
+                        Ok(v)
+                    } else {
+                        Err(RuntimeError::UndefinedVariable(name.to_string()))
+                    }
+                } else {
+                    self.env.borrow().get(name)
+                }
+            }
 
-            Expr::Assign(name, expr) => {
-                let value = self.evaluate(expr)?;
-                self.env.borrow_mut().assign(name, value.clone())
+            Expr::Assign { id, name, value } => {
+                let value = self.evaluate(value)?;
+                if let Some(&dist) = self.locals.get(id) {
+                    Environment::assign_at(Rc::clone(&self.env), dist, name, value.clone());
+                    Ok(value)
+                } else {
+                    self.env.borrow_mut().assign(name, value.clone())
+                }
             }
 
             Expr::Logical {
