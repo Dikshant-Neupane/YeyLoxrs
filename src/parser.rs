@@ -102,6 +102,7 @@ pub struct Parser {
     expr_id_counter: usize,
     in_class: bool,
     in_class_has_super: bool,
+    in_function: bool,
 }
 
 impl Parser {
@@ -112,6 +113,7 @@ impl Parser {
             expr_id_counter: 0,
             in_class: false,
             in_class_has_super: false,
+            in_function: false,
         }
     }
 
@@ -200,10 +202,12 @@ impl Parser {
 
         // Body
         self.consume(TokenKind::LeftBrace, "Expect '{' before function body.")?;
+        self.in_function = true;
         let mut body = Vec::new();
         while !self.check_kind(TokenKind::RightBrace) && !self.is_at_end() {
             body.push(self.parse_declaration()?);
         }
+        self.in_function = false;
         self.consume(TokenKind::RightBrace, "Expect '}' after block.")?;
 
         Ok(Stmt::Function { name, params, body })
@@ -532,6 +536,10 @@ impl Parser {
     }
 
     fn return_statement(&mut self) -> Result<Stmt, ParseError> {
+        if !self.in_function {
+            return Err(ParseError::from("Can't return from top-level code."));
+        }
+
         let expr = if !self.check_kind(TokenKind::Semicolon) {
             Some(self.parse_expr()?)
         } else {
