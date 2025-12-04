@@ -82,9 +82,17 @@ impl Resolver {
 
                 self.begin_scope();
                 for p in params {
-                    debug!("RESOLVER: function param '{}'", p);
-                    self.declare(p);
-                    self.define(p);
+                    if let Some(scope) = self.scopes.last() {
+                        if scope.contains_key(p) {
+                            return Err(ParseError::from(format!(
+                                "Already a variable with this name : ({}) in this scope.",
+                                p
+                            )));
+                        }
+                        debug!("RESOLVER: function param '{}'", p);
+                        self.declare(p);
+                        self.define(p);
+                    }
                 }
                 for s in body {
                     self.resolve_stmt(s)?;
