@@ -102,7 +102,7 @@ pub struct Parser {
     expr_id_counter: usize,
     in_class: bool,
     in_class_has_super: bool,
-    in_function: bool,
+    fun_depth_counter: usize,
 }
 
 impl Parser {
@@ -113,7 +113,7 @@ impl Parser {
             expr_id_counter: 0,
             in_class: false,
             in_class_has_super: false,
-            in_function: false,
+            fun_depth_counter: 0,
         }
     }
 
@@ -202,12 +202,12 @@ impl Parser {
 
         // Body
         self.consume(TokenKind::LeftBrace, "Expect '{' before function body.")?;
-        self.in_function = true;
+        self.fun_depth_counter += 1;
         let mut body = Vec::new();
         while !self.check_kind(TokenKind::RightBrace) && !self.is_at_end() {
             body.push(self.parse_declaration()?);
         }
-        self.in_function = false;
+        self.fun_depth_counter -= 1;
         self.consume(TokenKind::RightBrace, "Expect '}' after block.")?;
 
         Ok(Stmt::Function { name, params, body })
@@ -536,7 +536,7 @@ impl Parser {
     }
 
     fn return_statement(&mut self) -> Result<Stmt, ParseError> {
-        if !self.in_function {
+        if self.fun_depth_counter == 0 {
             return Err(ParseError::from("Can't return from top-level code."));
         }
 
