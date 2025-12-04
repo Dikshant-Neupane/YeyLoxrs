@@ -80,14 +80,15 @@ fn run(file_contents: &str) -> ExitCode {
     let mut parser = Parser::new(tokens);
     let statements = match parser.parse() {
         Ok(stmts) => stmts,
-        Err(err) => {
-            eprintln!("{}", err);
+        Err(e) => {
+            eprintln!("{}", e);
             return ExitCode::SyntaxError;
         }
     };
 
     let mut resolver = resolver::Resolver::new();
     if let Err(e) = resolver.resolve_statements(&statements) {
+        eprintln!("{}", e);
         return e.to_exit_code();
     }
 
