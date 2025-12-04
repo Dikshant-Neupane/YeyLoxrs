@@ -181,6 +181,9 @@ impl Resolver {
                 Ok(())
             }
             Stmt::Return(expr) => {
+                if self.scopes.len() == 1 {
+                    return Err(ParseError::from("Can't return from top-level code."));
+                }
                 if let Some(e) = expr {
                     self.resolve_expr(e)?;
                 }
