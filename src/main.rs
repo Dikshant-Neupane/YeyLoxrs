@@ -89,7 +89,7 @@ fn run(file_contents: &str) -> ExitCode {
     let mut resolver = resolver::Resolver::new();
     if let Err(e) = resolver.resolve_statements(&statements) {
         eprintln!("{}", e);
-        return e.to_exit_code();
+        return ExitCode::SyntaxError;
     }
 
     let mut interpreter = Interpreter::new();

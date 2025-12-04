@@ -1,8 +1,8 @@
 // src/resolver.rs
 use crate::ast::{Expr, Stmt};
-use crate::debug_guard::DEBUG_MODE;
-use crate::error::RuntimeError;
 use crate::debug;
+use crate::debug_guard::DEBUG_MODE;
+use crate::error::ParseError;
 use std::collections::HashMap;
 
 /// Resolver: minimal implementation that records lexical distance for variable exprs.
@@ -20,7 +20,7 @@ impl Resolver {
     }
 
     /// Resolve a list of statements (global (top-level) scope)
-    pub fn resolve_statements(&mut self, statements: &[Stmt]) -> Result<(), RuntimeError> {
+    pub fn resolve_statements(&mut self, statements: &[Stmt]) -> Result<(), ParseError> {
         debug!(
             "RESOLVER: begin resolving {} top-level statements",
             statements.len()
@@ -35,7 +35,7 @@ impl Resolver {
         Ok(())
     }
 
-    fn resolve_stmt(&mut self, stmt: &Stmt) -> Result<(), RuntimeError> {
+    fn resolve_stmt(&mut self, stmt: &Stmt) -> Result<(), ParseError> {
         debug!("RESOLVER: resolve_stmt -> {:?}", stmt);
         match stmt {
             Stmt::Block(stmts) => {
@@ -50,7 +50,9 @@ impl Resolver {
             }
             Stmt::Var { name, initializer } => {
                 debug!("RESOLVER: var declaration '{}'", name);
-                self.declare(name);
+                if let Err(e) = self.declare(name) {
+                    return Err(e);
+                };
                 if let Some(e) = initializer {
                     debug!("RESOLVER: resolving initializer for var '{}'", name);
                     self.resolve_expr(e)?;
@@ -61,13 +63,17 @@ impl Resolver {
             }
             Stmt::Function { name, params, body } => {
                 debug!("RESOLVER: function declaration '{}'", name);
-                self.declare(name);
+                if let Err(e) = self.declare(name) {
+                    return Err(e);
+                };
                 self.define(name);
 
                 self.begin_scope();
                 for p in params {
                     debug!("RESOLVER: function param '{}'", p);
-                    self.declare(p);
+                    if let Err(e) = self.declare(p) {
+                        return Err(e);
+                    };
                     self.define(p);
                 }
                 for s in body {
@@ -88,7 +94,9 @@ impl Resolver {
                 );
 
                 // Declare + define the class name in the enclosing scope BEFORE resolving the class body or later statements, so same-scope initializers can refer to the class identifier.
-                self.declare(name);
+                if let Err(e) = self.declare(name) {
+                    return Err(e);
+                };
                 self.define(name);
                 debug!(
                     "RESOLVER: class '{}' declared+defined in current scope",
@@ -118,10 +126,14 @@ impl Resolver {
                         );
                         self.begin_scope();
                         // 'this' is available in method bodies
-                        self.declare("this");
+                        if let Err(e) = self.declare("this") {
+                            return Err(e);
+                        };
                         self.define("this");
                         for p in params {
-                            self.declare(p);
+                            if let Err(e) = self.declare(p) {
+                                return Err(e);
+                            }
                             self.define(p);
                         }
                         for s in body {
@@ -166,7 +178,7 @@ impl Resolver {
         }
     }
 
-    fn resolve_expr(&mut self, expr: &Expr) -> Result<(), RuntimeError> {
+    fn resolve_expr(&mut self, expr: &Expr) -> Result<(), ParseError> {
         debug!("RESOLVER: resolve_expr -> {:?}", expr);
         match expr {
             Expr::Variable { id, name } => {
@@ -178,7 +190,7 @@ impl Resolver {
                     if let Some(map) = self.scopes.last() {
                         if let Some(false) = map.get(name) {
                             debug!("RESOLVER: ERROR - Can't read local variable '{}' in its own initializer.", name);
-                            return Err(RuntimeError::syntax(format!(
+                            return Err(ParseError::from(format!(
                                 "Can't read local variable '{}' in its own initializer.",
                                 name
                             )));
@@ -255,17 +267,21 @@ impl Resolver {
         debug!("RESOLVER: end_scope (depth was {})", self.scopes.len());
         self.scopes.pop();
     }
-    fn declare(&mut self, name: &str) {
+    fn declare(&mut self, name: &str) -> Result<(), ParseError> {
         if let Some(scope) = self.scopes.last_mut() {
             if !scope.contains_key(name) {
                 debug!("RESOLVER: declare '{}'", name);
                 scope.insert(name.to_string(), false);
             } else {
-                debug!("RESOLVER: declare (ignored) '{}' (already present)", name);
+                return Err(ParseError::from(format!(
+                    "Already a variable with this name : ({}) in this scope.",
+                    name
+                )));
             }
         } else {
             debug!("RESOLVER: declare '{}' (no scope present!)", name);
         }
+        Ok(())
     }
     fn define(&mut self, name: &str) {
         if let Some(scope) = self.scopes.last_mut() {
