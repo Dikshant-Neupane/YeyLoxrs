@@ -15,15 +15,13 @@ __ ((_) /((_)(()/( (_))    )\  )\())(()\  )\
               |__/                            
 ```
 
-A complete, idiomatic Rust implementation of **Lox** from  
-Robert Nystrom’s legendary book **Crafting Interpreters**,  
-extended and sharpened through the CodeCrafters challenge.
+A idiomatic Rust implementation of **Lox** from Robert Nystrom’s legendary book **Crafting Interpreters**, extended and sharpened through the CodeCrafters challenge.
 
 ---
 
 ## 🚀 Badges
 
-![Rust](https://img.shields.io/badge/rust-stable-orange)
+![Rust CI](https://github.com/Zone-Infinity/YeyLoxrs/actions/workflows/rust.yml/badge.svg)
 ![Interpreter](https://img.shields.io/badge/project-interpreter-blueviolet)
 ![Status](https://img.shields.io/badge/build-passing-brightgreen)
 
@@ -31,10 +29,8 @@ extended and sharpened through the CodeCrafters challenge.
 
 ## 🧠 About This Project
 
-This repository is my solution to the  
-**CodeCrafters — Build Your Own Interpreter** challenge.  
-The challenge mirrors the journey in the book  
-**Crafting Interpreters** and requires building Lox step-by-step:
+This repository is my solution to the **CodeCrafters — Build Your Own Interpreter** challenge.  
+The challenge mirrors the journey in the book **Crafting Interpreters** and requires building Lox step-by-step:
 
 - Tokenizer
 - Parser (expressions + statements)
@@ -52,16 +48,15 @@ This project became a (_not so_) complete, working interpreter for the Lox langu
 
 ## 📘 The Book: Crafting Interpreters
 
-This interpreter follows the structure of  
-[**Crafting Interpreters**](https://craftinginterpreters.com/) by Robert Nystrom:
+This interpreter follows the structure of [**Crafting Interpreters**](https://craftinginterpreters.com/) by Robert Nystrom:
 
 Before coding, the challenge recommends reading:
 
-- Chapter 1 — Introduction
-- Chapter 2 — A Map of the Territory
-- Chapter 3 — The Lox Language
+- Chapter 1 - Introduction
+- Chapter 2 - A Map of the Territory
+- Chapter 3 - The Lox Language
 
-The implementation begins at **Chapter 4 — Scanning**.
+The implementation begins at **Chapter 4 - Scanning**.
 
 ---
 

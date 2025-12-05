@@ -4,92 +4,98 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-# Use cargo run in quiet mode so cargo build/run lines do not appear in output.
+CYN="\033[1;96m"   # neon cyan
+MAG="\033[1;95m"   # neon magenta
+# PNK="\033[1;95m"   # alt neon pink
+BLU="\033[1;94m"   # neon blue
+YEL="\033[1;93m"   # neon yellow
+WHT="\033[1;97m"   # bright white
+GRY="\033[0;90m"   # grey
+RED="\033[1;91m"
+GRN="\033[1;92m"
+RST="\033[0m"
+
+# Disable colors if NO_COLOR or non-TTY
+if [ -n "${NO_COLOR-}" ] || [ ! -t 1 ]; then
+  CYN=""; MAG=""; BLU=""; YEL=""; WHT=""; GRY=""; RED=""; GRN=""; RST=""
+fi
+
+cat <<'BANNER'
+    )              (
+  ( /(              )\ )
+  )\())   (   (    (()/(          )  (
+ ((_)\   ))\  )\ )  /(_))  (   ( /(  )(   (
+__ ((_) /((_)(()/( (_))    )\  )\())(()\  )\
+\ \ / /(_))   )(_))| |    ((_)((_)\  ((_)((_)
+ \ V / / -_) | || || |__ / _ \\ \ / | '_|(_-<
+  |_|  \___|  \_, ||____|\___//_\_\ |_|  /__/
+              |__/
+BANNER
+
+printf "%b%s%b\n\n" "$CYN" "                 YeyLoxrs" "$RST"
+
 RUN_CMD="cargo run --quiet --"
 
-# helper: run test case and assert exit code and stdout (or error)
 run_case() {
-  name="$1"
-  file="samples/${name}.lox"
-  expected="$2"      # "OK" or "ERR"
-  exp_code=${3:-0}   # expected exit code
+  # shellcheck disable=SC2034
+  local name=$1 expected=$2 exp_code=${3:-0}
+  local file="samples/${name}.lox"
 
-  echo "---- Running: $name ----"
-
-  # run and capture stdout+stderr and exit code
+  set +e
   output="$($RUN_CMD run "$file" 2>&1)"
   rc=$?
+  set -e
 
-  echo "Exit code: $rc"
-  echo "Output:"
-  printf "%s\n" "$output"
-  echo "--------------------------------"
+  local ok=1
 
-  if [ "$expected" = "OK" ]; then
-    if [ $rc -ne 0 ]; then
-      echo "FAILED: expected success(0) but got $rc"
-      return 1
-    fi
-  else
-    if [ $rc -eq 0 ]; then
-      echo "FAILED: expected error, but got exit 0"
-      return 1
+  # Check expected error/success
+  if [ "$expected" = "OK" ] && [ "$rc" -ne 0 ]; then ok=0; fi
+  if [ "$expected" = "ERR" ] && [ "$rc" -eq 0 ]; then ok=0; fi
+
+  # Minimal golden outputs
+  local expected_text=""
+  case "$name" in
+    closure-late-var) expected_text=$'global\nglobal' ;;
+    print-modify) expected_text=$'46\n65\n33' ;;
+    method-rebind) expected_text=$'Woof\nCat' ;;
+    baz-inherit) expected_text=$'from bar\nfrom world\nfrom baz' ;;
+    var-redeclare-global-allowed) expected_text=$'value' ;;
+  esac
+
+  if [ -n "$expected_text" ] && [ "$ok" -eq 1 ]; then
+    if ! diff -u <(printf "%s\n" "$expected_text") <(printf "%s\n" "$output") >/dev/null; then
+      ok=0
     fi
   fi
 
-  # For positive tests, check exact expected lines by comparing only the program output.
-  case "$name" in
-    closure-late-var)
-      printf "global\nglobal\n" | diff -u - <(printf "%s\n" "$output") >/dev/null || {
-        echo "FAILED: output mismatch for $name"
-        return 1
-      }
-      ;;
-    print-modify)
-      printf "46\n65\n33\n" | diff -u - <(printf "%s\n" "$output") >/dev/null || {
-        echo "FAILED: output mismatch for $name"
-        return 1
-      }
-      ;;
-    method-rebind)
-      printf "Woof\nCat\n" | diff -u - <(printf "%s\n" "$output") >/dev/null || {
-        echo "FAILED: output mismatch for $name"
-        return 1
-      }
-      ;;
-    baz-inherit)
-      printf "from bar\nfrom world\nfrom baz\n" | diff -u - <(printf "%s\n" "$output") >/dev/null || {
-        echo "FAILED: output mismatch for $name"
-        return 1
-      }
-      ;;
-    var-redeclare-global-allowed)
-      printf "value\n" | diff -u - <(printf "%s\n" "$output") >/dev/null || {
-        echo "FAILED: output mismatch for $name"
-        return 1
-      }
-      ;;
-    # We expect a non-zero exit; to-do: specific err message check.
-    var-redeclare-local-error)
-      true
-      ;;
-    unterminated-string)
-      true
-      ;;
-    clock-wrong-arity)
-      true
-      ;;
-    *)
-      # no checks
-      true
-      ;;
-  esac
+  # PASS
+  if [ "$ok" -eq 1 ]; then
+    printf "%b%-32s%b %b✔ PASS%b\n" "$MAG" "$name" "$RST" "$GRN" "$RST"
+    return 0
+  fi
 
-  echo "PASS: $name"
-  return 0
+  # FAIL
+  printf "%b%-32s%b %b✖ FAIL%b (exit %d)\n" "$MAG" "$name" "$RST" "$RED" "$RST" "$rc"
+
+  if [ -n "$expected_text" ]; then
+    echo -e "${BLU}Expected:${RST}"
+    printf "%s\n" "$expected_text"
+    echo -e "${BLU}Got:${RST}"
+    printf "%s\n\n" "$output"
+
+    diff_out=$(diff -u <(printf "%s\n" "$expected_text") <(printf "%s\n" "$output") || true)
+    echo "$diff_out" | sed \
+      -e "s/^+/${GRN}+/" \
+      -e "s/^-/${RED}-/" \
+      -e "s/^@/${YEL}@/"
+  else
+    echo -e "${BLU}Output:${RST}"
+    printf "%s\n\n" "$output"
+  fi
+
+  return 1
 }
 
-# list of tests to run (name, expected, expected_exit_code)
 tests=(
   "closure-late-var OK 0"
   "print-modify OK 0"
@@ -101,20 +107,33 @@ tests=(
   "clock-wrong-arity ERR 70"
 )
 
-fail=0
-for t in "${tests[@]}"; do
-  name=$(echo "$t" | awk '{print $1}')
-  expect=$(echo "$t" | awk '{print $2}')
-  code=$(echo "$t" | awk '{print $3}')
-  if ! run_case "$name" "$expect" "$code"; then
-    fail=1
+total=0
+passed=0
+failed=0
+
+for entry in "${tests[@]}"; do
+  total=$((total+1))
+  name=$(awk '{print $1}' <<< "$entry")
+  expect=$(awk '{print $2}' <<< "$entry")
+  code=$(awk '{print $3}' <<< "$entry")
+
+  if run_case "$name" "$expect" "$code"; then
+    passed=$((passed+1))
+  else
+    failed=$((failed+1))
   fi
 done
 
-if [ $fail -ne 0 ]; then
-  echo "SOME TESTS FAILED"
+echo
+printf "%bSUMMARY%b\n" "$WHT" "$RST"
+printf "%b%-22s%b %3d\n" "$GRY" "Total tests:" "$RST" "$total"
+printf "%b%-22s%b %3d\n" "$GRN" "Passed:" "$RST" "$passed"
+printf "%b%-22s%b %3d\n" "$RED" "Failed:" "$RST" "$failed"
+
+if [ "$failed" -eq 0 ]; then
+  printf "\n%bALL TESTS PASSED — SYSTEM STABLE%b\n" "$GRN" "$RST"
+  exit 0
+else
+  printf "\n%bSYSTEM FAILURE INTEGRITY COMPROMISED%b\n" "$RED" "$RST"
   exit 1
 fi
-
-echo "ALL TESTS PASSED"
-exit 0
