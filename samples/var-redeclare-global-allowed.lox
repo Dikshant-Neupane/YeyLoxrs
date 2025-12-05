@@ -1,0 +1,7 @@
+// global redeclare should be allowed (var a = a prints previous value)
+var a = "value";
+var a = a;
+print a;
+
+// value
+// EC: 0

@@ -18,7 +18,6 @@ mod resolver;
 mod tokenizer;
 mod value;
 
-use crate::error::RuntimeError;
 use crate::interpreter::Interpreter;
 use crate::parser::Parser;
 use crate::tokenizer::{tokenize, Token};
@@ -69,7 +68,7 @@ fn main() {
     exit(exit_code as i32);
 }
 
-/// Full pipeline: tokenize -> parse -> execute.
+/// Full pipeline: tokenize -> parse -> (resolve) -> execute.
 /// Returns an ExitCode reflecting the result.
 fn run(file_contents: &str) -> ExitCode {
     let (tokens, code) = tokenize(file_contents, false);
@@ -97,11 +96,11 @@ fn run(file_contents: &str) -> ExitCode {
     for stmt in statements {
         match interpreter.execute(&stmt) {
             Ok(()) => continue,
-            Err(RuntimeError::Return(val)) => {
-                // A top-level return bubbled up: treat as success and print the returned value
-                println!("{:#}", val);
-                return ExitCode::Success;
-            }
+            // Err(RuntimeError::Return(val)) => {
+            //     // A top-level return bubbled up: treat as success and print the returned value
+            //     println!("{:#}", val);
+            //     return ExitCode::Success;
+            // }
             Err(e) => {
                 eprintln!("{}", e);
                 return e.to_exit_code();

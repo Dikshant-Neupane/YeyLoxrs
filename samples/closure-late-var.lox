@@ -1,0 +1,17 @@
+var variable = "global";
+
+{
+  fun f() {
+    print variable;
+  }
+
+  f();
+
+  var variable = "local";
+
+  f();
+}
+
+// global
+// global
+// EC: 0

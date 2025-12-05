@@ -1,0 +1,4 @@
+clock(1);
+
+// Expected 0 arguments but got 1.
+// EC: 65

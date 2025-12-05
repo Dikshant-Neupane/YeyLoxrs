@@ -1,0 +1,15 @@
+var a = 46;
+fun printAndModify() {
+  print a;
+  var a = 33;
+  print a;
+}
+
+print a;
+a = 65;
+printAndModify();
+
+// 46
+// 65
+// 33
+// EC: 0

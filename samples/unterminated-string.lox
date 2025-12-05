@@ -1,0 +1,4 @@
+print "hello
+
+// [line 1] Error: Unterminated string.
+// EC: 65

@@ -1,0 +1,27 @@
+class bar {
+  inbar() {
+    print "from bar";
+  }
+}
+
+class world < bar {
+  inworld() {
+    print "from world";
+  }
+}
+
+class baz < world {
+  inbaz() {
+    print "from baz";
+  }
+}
+
+var baz = baz();
+baz.inbar();
+baz.inworld();
+baz.inbaz();
+
+// from bar
+// from world
+// from baz
+// EC: 0
