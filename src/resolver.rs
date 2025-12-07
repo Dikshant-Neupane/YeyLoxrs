@@ -5,16 +5,26 @@ use crate::debug_guard::DEBUG_MODE;
 use crate::error::ParseError;
 use std::collections::HashMap;
 
+#[derive(Clone, Copy, PartialEq)]
+enum FunctionType {
+    None,
+    Function,
+    Method,
+    Initializer,
+}
+
 /// Resolver: minimal implementation that records lexical distance for variable exprs.
 pub struct Resolver {
     scopes: Vec<HashMap<String, bool>>, // bool => defined?
-    pub locals: HashMap<usize, usize>,  // expr_id => distance
+    current_function: FunctionType,
+    pub locals: HashMap<usize, usize>, // expr_id => distance
 }
 
 impl Resolver {
     pub fn new() -> Self {
         Self {
             scopes: Vec::new(),
+            current_function: FunctionType::None,
             locals: HashMap::new(),
         }
     }
@@ -80,6 +90,9 @@ impl Resolver {
                 self.declare(name);
                 self.define(name);
 
+                let previous_function = self.current_function;
+                self.current_function = FunctionType::Function;
+
                 self.begin_scope();
                 for p in params {
                     if let Some(scope) = self.scopes.last() {
@@ -98,6 +111,8 @@ impl Resolver {
                     self.resolve_stmt(s)?;
                 }
                 self.end_scope();
+
+                self.current_function = previous_function;
                 debug!("RESOLVER: function '{}' resolved", name);
                 Ok(())
             }
@@ -140,6 +155,14 @@ impl Resolver {
                             "RESOLVER: resolving method '{}' for class '{}'",
                             method_name, name
                         );
+
+                        let previous_function = self.current_function;
+                        self.current_function = if method_name == "init" {
+                            FunctionType::Initializer
+                        } else {
+                            FunctionType::Method
+                        };
+
                         self.begin_scope();
                         self.declare("this");
                         self.define("this");
@@ -151,6 +174,8 @@ impl Resolver {
                             self.resolve_stmt(s)?;
                         }
                         self.end_scope();
+
+                        self.current_function = previous_function;
                     } else {
                         debug!("RESOLVER: class contains non-function item: {:?}", m);
                     }
@@ -181,6 +206,9 @@ impl Resolver {
                 Ok(())
             }
             Stmt::Return(expr) => {
+                if self.current_function == FunctionType::None {
+                    return Err(ParseError::from("Can't return from top-level statement"));
+                }
                 if let Some(e) = expr {
                     self.resolve_expr(e)?;
                 }
