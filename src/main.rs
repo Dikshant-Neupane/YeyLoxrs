@@ -26,7 +26,7 @@ use crate::error::ExitCode;
 use crate::interpreter::Interpreter;
 use crate::parser::Parser;
 use crate::resolver::Resolver;
-use crate::tokenizer::{ScanMode, Token, tokenize};
+use crate::tokenizer::{tokenize, ScanMode, Token};
 use crate::value::LiteralValue;
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -255,13 +255,21 @@ mod tests {
     #[test]
     fn bad_usage_exits_64() {
         let prog = "yeyloxrs".to_string();
-        assert_eq!(run_cli(&[prog.clone()]), ExitCode::Usage);
+        assert_eq!(run_cli(std::slice::from_ref(&prog)), ExitCode::Usage);
         assert_eq!(run_cli(&[prog.clone(), "run".to_string()]), ExitCode::Usage);
         assert_eq!(
-            run_cli(&[prog.clone(), "run".to_string(), "a.lox".to_string(), "extra".to_string()]),
+            run_cli(&[
+                prog.clone(),
+                "run".to_string(),
+                "a.lox".to_string(),
+                "extra".to_string()
+            ]),
             ExitCode::Usage
         );
-        assert_eq!(run_cli(&[prog, "bogus".to_string(), "a.lox".to_string()]), ExitCode::Usage);
+        assert_eq!(
+            run_cli(&[prog, "bogus".to_string(), "a.lox".to_string()]),
+            ExitCode::Usage
+        );
     }
 
     #[test]
@@ -323,7 +331,10 @@ mod tests {
     fn scan_modes_for_numbers() {
         let (tokens, code) = tokenize("123.50", ScanMode::Lexeme);
         assert_eq!(code, ExitCode::Success);
-        assert_eq!(tokens.first(), Some(&Token::TestNumber("123.50".to_string(), 123.5)));
+        assert_eq!(
+            tokens.first(),
+            Some(&Token::TestNumber("123.50".to_string(), 123.5))
+        );
 
         let (tokens, code) = tokenize("123.50", ScanMode::Value);
         assert_eq!(code, ExitCode::Success);
@@ -341,8 +352,14 @@ mod tests {
 
     #[test]
     fn evaluate_resolves_then_interprets() {
-        assert_eq!(evaluate_expression("1 + 2 * 3"), Ok(LiteralValue::Number(7.0)));
-        assert_eq!(evaluate_expression("\"hello\""), Ok(LiteralValue::String("hello".to_string())));
+        assert_eq!(
+            evaluate_expression("1 + 2 * 3"),
+            Ok(LiteralValue::Number(7.0))
+        );
+        assert_eq!(
+            evaluate_expression("\"hello\""),
+            Ok(LiteralValue::String("hello".to_string()))
+        );
         assert_eq!(evaluate_expression(""), Err(ExitCode::SyntaxError));
     }
 

@@ -68,7 +68,7 @@ interpreter, but expose one pipeline stage at a time. There is no REPL yet (the 
 | 70   | Runtime error                             |
 | 74   | Input file cannot be read                 |
 
-64, 65, 66, 70 and 74 match the book (`sysexits.h`).
+64, 65 and 70 match the book. 66 and 74 follow the `sysexits.h` convention for input and I/O errors, which the book does not specify.
 
 ## Example
 
