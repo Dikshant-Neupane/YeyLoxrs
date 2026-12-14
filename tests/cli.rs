@@ -45,14 +45,23 @@ const EXPECTED_FAILURES: &str = include_str!("expected-failures.txt");
 /// no input); see #5 for the fix. stderr is only checked for being
 /// non-empty: the usage line contains the binary path, which varies.
 const CLI_EXPECTED_FAILURES: &[(&str, &str)] = &[
-    ("empty-file", "#5: `run` prints `EOF  null` for an empty file"),
+    (
+        "empty-file",
+        "#5: `run` prints `EOF  null` for an empty file",
+    ),
     (
         "whitespace-only-file",
         "#5: `run` prints `EOF  null` for a blank file",
     ),
     ("no-args", "#5: usage errors exit 127 instead of 64"),
-    ("unknown-command", "#5: unknown commands exit 127 instead of 64"),
-    ("missing-file", "#5: unreadable files exit 127 instead of 66"),
+    (
+        "unknown-command",
+        "#5: unknown commands exit 127 instead of 64",
+    ),
+    (
+        "missing-file",
+        "#5: unreadable files exit 127 instead of 66",
+    ),
 ];
 
 /// A parsed set of expectations for one `.lox` file.
@@ -315,6 +324,10 @@ fn cli_usage_errors() {
     let _ = fs::remove_file(&blank);
 
     if !failures.is_empty() {
-        panic!("{} CLI case(s) failed:\n{}", failures.len(), failures.join("\n"));
+        panic!(
+            "{} CLI case(s) failed:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
     }
 }

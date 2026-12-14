@@ -140,10 +140,8 @@ xfailed=0
 for file in samples/*.lox; do
   [ -e "$file" ] || continue
   total=$((total+1))
-  set +e
-  run_case "$file"
-  rc=$?
-  set -e
+  rc=0
+  run_case "$file" || rc=$?
   if [ "$rc" -eq 0 ]; then
     passed=$((passed+1))
   elif [ "$rc" -eq 2 ]; then
