@@ -45,6 +45,14 @@ impl Resolver {
         Ok(())
     }
 
+    /// Resolve a single expression (used by the `evaluate` command).
+    ///
+    /// No scope is opened: a bare expression cannot declare variables, so
+    /// names resolve as globals, exactly as the interpreter falls back to.
+    pub fn resolve_expression(&mut self, expr: &Expr) -> Result<(), ParseError> {
+        self.resolve_expr(expr)
+    }
+
     fn resolve_stmt(&mut self, stmt: &Stmt) -> Result<(), ParseError> {
         debug!("RESOLVER: resolve_stmt -> {:?}", stmt);
         match stmt {
@@ -143,6 +151,12 @@ impl Resolver {
                     self.resolve_expr(sup)?;
                 }
 
+                // Mirror the interpreter's `super` environment around subclass methods.
+                if super_class.is_some() {
+                    self.begin_scope();
+                    self.define("super");
+                }
+
                 // Resolve methods - each method gets its own scope and a 'this' binding.
                 for m in methods {
                     if let Stmt::Function {
@@ -179,6 +193,10 @@ impl Resolver {
                     } else {
                         debug!("RESOLVER: class contains non-function item: {:?}", m);
                     }
+                }
+
+                if super_class.is_some() {
+                    self.end_scope();
                 }
 
                 debug!("RESOLVER: completed class '{}'", name);

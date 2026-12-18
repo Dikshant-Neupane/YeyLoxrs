@@ -677,15 +677,15 @@ impl Parser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tokenizer::tokenize;
+    use crate::tokenizer::{tokenize, ScanMode};
 
     fn parse_expr(src: &str) -> Result<Expr, ParseError> {
-        let (tokens, _) = tokenize(src, false);
+        let (tokens, _) = tokenize(src, ScanMode::Value);
         Parser::new(tokens).parse_expr()
     }
 
     fn parse_program(src: &str) -> Result<Vec<Stmt>, ParseError> {
-        let (tokens, _) = tokenize(src, false);
+        let (tokens, _) = tokenize(src, ScanMode::Value);
         Parser::new(tokens).parse()
     }
 

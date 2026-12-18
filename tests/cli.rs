@@ -41,28 +41,10 @@ use std::process::Command;
 const EXPECTED_FAILURES: &str = include_str!("expected-failures.txt");
 
 /// CLI cases that are known to fail, with the issue tracking the fix.
-/// The expected codes are the book's `sysexits.h` values (64 usage, 66
-/// no input); see #5 for the fix. stderr is only checked for being
-/// non-empty: the usage line contains the binary path, which varies.
-const CLI_EXPECTED_FAILURES: &[(&str, &str)] = &[
-    (
-        "empty-file",
-        "#5: `run` prints `EOF  null` for an empty file",
-    ),
-    (
-        "whitespace-only-file",
-        "#5: `run` prints `EOF  null` for a blank file",
-    ),
-    ("no-args", "#5: usage errors exit 127 instead of 64"),
-    (
-        "unknown-command",
-        "#5: unknown commands exit 127 instead of 64",
-    ),
-    (
-        "missing-file",
-        "#5: unreadable files exit 127 instead of 66",
-    ),
-];
+/// Format: `(case name, reason)`. Empty since #5 fixed the exit codes.
+/// stderr is only checked for being non-empty: the usage line contains
+/// the binary path, which varies.
+const CLI_EXPECTED_FAILURES: &[(&str, &str)] = &[];
 
 /// A parsed set of expectations for one `.lox` file.
 #[derive(Debug, Default)]
@@ -252,9 +234,6 @@ fn cli_usage_errors() {
     fs::write(&empty, "").expect("write temp empty file");
     fs::write(&blank, "  \n\t\n").expect("write temp blank file");
 
-    // `unknown-command` needs a non-empty file: main.rs reads the file
-    // before matching the command, so an empty file would short-circuit
-    // to `EOF  null` with exit 0 instead of reaching the command match.
     let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("samples")
         .join("print-modify.lox");

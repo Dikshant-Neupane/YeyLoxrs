@@ -1,0 +1,28 @@
+class Counter {
+  init() {
+    this.count = 0;
+  }
+
+  increment() {
+    this.count = this.count + 1;
+    return this.count;
+  }
+
+  incrementTwice() {
+    this.increment();
+    this.increment();
+  }
+
+  value() {
+    return this.count;
+  }
+}
+
+var counter = Counter();
+print counter.increment();
+print counter.increment();
+counter.incrementTwice();
+print counter.value();
+// expect: 1
+// expect: 2
+// expect: 4
