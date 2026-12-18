@@ -224,35 +224,23 @@ pub struct Instance {
 }
 
 impl Instance {
+    /// Return a field value from this instance.
+    ///
+    /// Methods are resolved by the interpreter, which binds them to the
+    /// existing `Rc<Instance>`. Binding a method to a copy of the instance
+    /// here would make `this.field = value` update the copy instead of the
+    /// receiver.
     pub fn get(&self, name: &str) -> Option<LiteralValue> {
         debug!(
             "DBG: Instance::get on instance of {} asking for '{}'",
             self.class.name, name
         );
 
-        // instance fields have priority
-        if let Some(v) = self.fields.borrow().get(name) {
-            return Some(v.clone());
-        }
-
-        // then class methods: bind to this instance and return as Callable
-        if let Some(method) = self.class.find_method(name) {
-            let bound = method.bind(Rc::new(self.clone_for_binding()));
-            return Some(LiteralValue::Callable(bound));
-        }
-
-        None
+        self.fields.borrow().get(name).cloned()
     }
 
     pub fn set(&self, name: String, val: LiteralValue) {
         self.fields.borrow_mut().insert(name, val);
-    }
-
-    fn clone_for_binding(&self) -> Instance {
-        Instance {
-            class: Rc::clone(&self.class),
-            fields: RefCell::new(self.fields.borrow().clone()),
-        }
     }
 }
 

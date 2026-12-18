@@ -58,6 +58,7 @@ run_case() {
     closure-late-var) expected_text=$'global\nglobal' ;;
     print-modify) expected_text=$'46\n65\n33' ;;
     method-rebind) expected_text=$'Woof\nCat' ;;
+    method-field-mutation) expected_text=$'1\n2\n4' ;;
     baz-inherit) expected_text=$'from bar\nfrom world\nfrom baz' ;;
     var-redeclare-global-allowed) expected_text=$'value' ;;
   esac
@@ -100,6 +101,7 @@ tests=(
   "closure-late-var OK 0"
   "print-modify OK 0"
   "method-rebind OK 0"
+  "method-field-mutation OK 0"
   "baz-inherit OK 0"
   "var-redeclare-global-allowed OK 0"
   "var-redeclare-local-error ERR 65"
