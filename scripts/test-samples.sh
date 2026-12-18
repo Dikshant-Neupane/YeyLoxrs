@@ -61,6 +61,7 @@ run_case() {
     method-field-mutation) expected_text=$'1\n2\n4' ;;
     baz-inherit) expected_text=$'from bar\nfrom world\nfrom baz' ;;
     var-redeclare-global-allowed) expected_text=$'value' ;;
+    subclass-outer-vars) expected_text=$'hi\n2\nB instance\nlocal' ;;
   esac
 
   if [ -n "$expected_text" ] && [ "$ok" -eq 1 ]; then
@@ -104,6 +105,7 @@ tests=(
   "method-field-mutation OK 0"
   "baz-inherit OK 0"
   "var-redeclare-global-allowed OK 0"
+  "subclass-outer-vars OK 0"
   "var-redeclare-local-error ERR 65"
   "unterminated-string ERR 65"
   "clock-wrong-arity ERR 70"
