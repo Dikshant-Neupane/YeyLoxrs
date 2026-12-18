@@ -30,6 +30,6 @@ Pick one option and fill it in.
 - [ ] `cargo fmt --all` is clean and `cargo clippy --all-targets` adds no new warnings
 - [ ] `cargo test` passes
 - [ ] `./scripts/test-samples.sh` passes
-- [ ] Added or updated a sample in `samples/` (registered in `scripts/test-samples.sh`) or a `#[test]`
+- [ ] Added or updated a sample in `samples/` (with its `// expect:` comments) or a `#[test]`
 
 <!-- Paste a short example of input/output, if useful. -->

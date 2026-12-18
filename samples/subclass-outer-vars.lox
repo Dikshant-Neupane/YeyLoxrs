@@ -23,3 +23,7 @@ print b.make();
   }
   C().show();
 }
+// expect: hi
+// expect: 2
+// expect: B instance
+// expect: local

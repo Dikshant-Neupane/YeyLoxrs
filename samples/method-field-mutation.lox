@@ -23,3 +23,6 @@ print counter.increment();
 print counter.increment();
 counter.incrementTwice();
 print counter.value();
+// expect: 1
+// expect: 2
+// expect: 4
